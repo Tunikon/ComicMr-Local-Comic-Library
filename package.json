@@ -114,6 +114,7 @@
       "installerLanguages": [
         "zh_CN"
       ],
+      "include": "installer.nsh",
       "artifactName": "ComicMr-Setup-${version}.${ext}",
       "uninstallDisplayName": "ComicMr ${version}",
       "runAfterFinish": true
