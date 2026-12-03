@@ -1,0 +1,86 @@
+
+
+:root{
+  /* 默认背景一块纯色。`#262626` = 85% 黑（0.15×255≈38）。 */
+  --shelf-bg-base:#262626;
+  --shelf-bg-opacity:.22;
+  --shelf-bg-veil:rgba(8,10,14,.42);
+  --shelf-bg-fade:#111318;
+  /* 手动「设为背景」那张：遮罩更薄，让选中的图尽量看得清（文字靠卡片区压住） */
+  --shelf-bg-veil-picked:rgba(8,10,14,.26);
+  --shelf-bg-mid-picked:rgba(8,10,14,.10);
+}
+html[data-theme="light"]{
+  --shelf-bg-base:#ffffff;
+  --shelf-bg-opacity:.12;
+  --shelf-bg-veil:rgba(255,255,255,.50);
+  --shelf-bg-fade:#ffffff;
+  --shelf-bg-veil-picked:rgba(255,255,255,.22);
+  --shelf-bg-mid-picked:rgba(255,255,255,.08);
+}
+
+.shelf-backdrop{
+  position:fixed;inset:0;z-index:0;pointer-events:none;
+  overflow:hidden;background:var(--shelf-bg-base);
+}
+/* 没手动指定背景时就是这一块纯黑：不铺当前层封面的虚化，也不再压一层渐变。
+   那张虚影在暗底上看着像「别的图被弄黑了」，不如干脆干净。 */
+.shelf-backdrop:not(.is-picked)::before,
+.shelf-backdrop:not(.is-picked)::after{content:none}
+.shelf-backdrop::before{
+  content:"";position:absolute;inset:-10%;
+  background-image:var(--shelf-image,none);
+  background-size:cover;background-position:center;
+  filter:blur(48px) saturate(.85);
+  opacity:var(--shelf-bg-opacity);
+  transform:scale(1.08);
+}
+/* 黑色遮罩：上半更暗，向下渐隐回页面底色，保证文字始终清晰 */
+.shelf-backdrop::after{
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(180deg,
+    var(--shelf-bg-veil) 0%,
+    rgba(8,10,14,.18) 42%,
+    var(--shelf-bg-fade) 100%);
+}
+html[data-theme="light"] .shelf-backdrop::after{
+  background:linear-gradient(180deg,
+    var(--shelf-bg-veil) 0%,
+    rgba(255,255,255,.22) 42%,
+    var(--shelf-bg-fade) 100%);
+}
+
+/* 右键「设为背景」选中的那张：不糊、不额外放大，整图居中铺满。
+   ::before 平时是 inset:-10% + scale(1.08) 给模糊留余量；这里全部收回成 inset:0、
+   不缩放，等于「cover + 居中」的理论最小裁切 —— 竖图放到方屏上必然要裁掉上下，
+   但不该再多裁一圈。
+   brightness(.6) 等同于在这张图上再叠一层 40% 纯黑：所有非默认（手动指定）的背景
+   统一压暗 40%，默认那层虚化背景不走这条。 */
+.shelf-backdrop.is-picked::before{
+  inset:0;
+  background-size:cover;
+  background-position:center center;
+  filter:brightness(.6);
+  opacity:1;
+  transform:none;
+}
+.shelf-backdrop.is-picked::after{
+  background:linear-gradient(180deg,
+    var(--shelf-bg-veil-picked) 0%,
+    var(--shelf-bg-mid-picked) 42%,
+    var(--shelf-bg-fade) 100%);
+}
+/* 整页视图（设置 / 管理个人文件夹）盖在书架上时的背景处理：
+   只要**深色那一层**，不要模糊 —— 图保持清晰，靠半透明 + 压暗把正文垫出来。
+   强度按「原滤镜（opacity .34 / brightness .6）的百分比」算，现在是原值的 **80%**：
+     opacity 1 → .34 走 80% = .47
+     brightness 1 → .6 走 80% = .68
+   blur 完全没有。100% 就是原来那档 .34 / .6。 */
+body:has(#settings-page:not(.hidden)) .shelf-backdrop.is-picked::before,
+body:has(#roots-page:not(.hidden)) .shelf-backdrop.is-picked::before{
+  opacity:.47;
+  filter:brightness(.68);
+}
+
+/* 内容层要压在背景之上 */
+.wrap{position:relative;z-index:1}

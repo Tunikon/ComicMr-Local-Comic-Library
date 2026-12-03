@@ -1,0 +1,298 @@
+
+
+:root{
+  
+  --card-w:160px;           /* 封面宽；.cover 用 2/3 → 封面高 240px */
+  --card-gap-x:20px;        
+  --card-gap-y:24px;        
+  --card-text-h:61px;       /* 两行标题（2×18）+ 一行小字（18）+ 内边距 */
+
+  --card-name:#e7eaf1;      /* 标题文字色（要保证在大背景上可读） */
+  --card-meta:#aeb7c7;      /* 标题下一行的灰色小字：比标题暗一档，但比原 #8f96a4 明显提亮，
+                               小字号在深底上才有足够对比度 */
+  --card-name-size:12px;    
+  --card-line:1.5;
+  --card-text-pad:5px;      /* 封面与标题之间的间距 */
+  --card-meta-pad:2px;      /* 标题与小字之间的间距 */
+  --card-meta-size:12px;    
+  --card-meta-line:1.5;
+  --card-outline-gap:6px;   /* 灰框到内容的等距留白 */
+  --cover-radius:0px;       /* 封面必须是硬边直角矩形，圆角会失去书脊感 */
+  --card-outline:rgba(168,178,196,.62);
+  --card-outline-w:1px;
+  --cover-prog:#c10606;     
+  /* 点击反馈：封面往里一缩；书卡（点击进阅读器）的灰框随后转蓝 */
+  --card-press-line:#6f9dff;
+  --card-press-glow:rgba(111,157,255,.28);
+  --card-press-scale:.955;
+  --card-press-ms:120ms;
+  --card-frame-ms:150ms;
+}
+html[data-theme="light"]{
+  --card-name:#232833;
+  --card-meta:#59616f;      /* 浅底上「看得清」要靠压深，不是提亮 */
+  --card-outline:rgba(84,96,120,.55);
+}
+
+
+.grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,var(--card-w));
+  gap:var(--card-gap-y) var(--card-gap-x);
+  justify-content:start;
+}
+
+/* ---------------------------------------------------------------- 卡片容器
+   只负责几何：透明、无 padding、无边框、无阴影。封面直接占满卡片宽度，
+   这样灰框用 inset:-gap 就能与封面四边严格等距。 */
+.card{position:relative;outline:none;isolation:isolate}
+.card-plate{
+  position:relative;padding:0;
+  background:transparent;border:0;box-shadow:none;border-radius:0;
+}
+
+/* ---------------------------------------------------------------- 悬停灰框
+   纯直角矩形（border-radius:0），上下左右各外扩同一个 gap。
+   有书堆时顶边再上抬 --stack-h，把探出封面的彩色书脊一起等距包住；
+   --stack-h 由 shelf.js 写在 .card 上，来自 stack.js 的实际层数。
+   框底跟随 .card-text 的固定高度，不随标题行数变化，所以框高度固定。
+   没有 transition：出现与消失都是瞬时切换，不属于动效。 */
+.card-outline{
+  position:absolute;z-index:5;pointer-events:none;
+  left:calc(-1 * var(--card-outline-gap));right:calc(-1 * var(--card-outline-gap));
+  top:calc(-1 * var(--card-outline-gap));bottom:calc(-1 * var(--card-outline-gap));
+  border:var(--card-outline-w) solid var(--card-outline);
+  border-radius:0;
+  opacity:0;visibility:hidden;
+  /* 只有颜色过渡：出现 / 消失仍然瞬时（悬停不是动效），
+     点击后「灰 → 蓝」才是渐变。 */
+  transition:border-color var(--card-frame-ms) ease, box-shadow var(--card-frame-ms) ease;
+}
+.card.has-stack .card-outline{
+  top:calc(-1 * var(--card-outline-gap) - var(--stack-h,17px) + 1px);
+}
+.card:hover .card-outline,.card:focus-visible .card-outline{
+  opacity:1;visibility:visible;
+}
+
+/* 全屏转场（flip.js 的 FLIP）期间卡片不吃鼠标、也不许走 CSS transition：
+   .card 在 tilt.css 里有一条 `transition: transform …`（长按倾斜用），
+   写内联 transform 会被这条过渡接管 —— 第一帧还停在「未变换」的原位，
+   于是补偿姿态要等一帧才生效，那一帧上屏的就是新排版的终态（看起来就是闪了一下）。
+   动画期间把 transition 关掉，反向补偿才能同帧生效。 */
+.is-flipping #grid .card{pointer-events:none;transition:none}
+
+/* ---------------------------------------------------------------- 封面
+   后端缩略图已按 2:3 裁切铺满，object-fit:cover 保证任何情况下都不留边。
+   容器透明、无虚化铺底、无深色留白、无投影。无 transform / transition。 */
+/* 封面 + 书堆的整体容器：多本文件夹的书脊条也在里面，
+   所以按压时书脊会和封面一起缩，不会只剩封面缩、书脊条留在原地。 */
+.cover-box{
+  position:relative;
+  /* 按压中心 = 视觉整体的中心：单本就是封面中心（--stack-h 取 1px 时偏移为 0）；
+     有书堆时书堆顶比封面顶高 H-1px，中心上移 (H-1)/2，缩起来四周等量。 */
+  transform-origin:50% calc(50% - (var(--stack-h,1px) - 1px) / 2);
+  transition:transform var(--card-press-ms) cubic-bezier(.2,.75,.3,1);
+}
+.cover{
+  position:relative;width:100%;aspect-ratio:2/3;border-radius:var(--cover-radius);
+  /* 用 overflow:clip 而不是 hidden，再放开 0.5px 的裁切余量（overflow-clip-margin）：
+     卡片 x 常落在分数像素上（76.4375 这种，125% 缩放时最明显），封面右边那一列会被
+     父级裁切按 50% 覆盖，而封面画自己也在这列占 50%，两者没对齐 —— 结果最外一列只有
+     ~50% 的黑，剩下露出亮底封面画，看上去就是「封条没贴紧、右边留一条小细缝」。
+     裁切余量放开 0.5px 后，封条（已往外多铺 1px）能盖满这一列，再由余量边界统一收边；
+     多出来的 0.5px 落在封面外那圈深色留白里，看不见。 */
+  overflow:clip;overflow-clip-margin:0.5px;
+  isolation:isolate;background:transparent;box-shadow:none;
+  /* 封条的字号、封条本身都按「封面宽度」算（见 .cover-age-t 的 9.375cqw）。
+     卡片有两种宽度（常规 160、窄屏 132），写成固定 px 时窄卡片上字会比楔形大一截、
+     被封面边角裁掉，看起来就像封条整体偏了 —— 所以这里把封面设成尺寸容器。 */
+  container-type:inline-size;
+}
+/* 点击反馈：封面和书堆一起往里缩（松手也停在这个缩进，直到卡片被换掉 / 进入下一页），
+   外框不跟着缩，所以视觉上是「整摞书被按进框里」。 */
+.card.is-press .cover-box{transform:scale(var(--card-press-scale))}
+/* 只有「点进去就是阅读器」的书卡才把灰框转蓝；文件夹卡片只缩不蓝。 */
+.card.is-press-read .card-outline{
+  opacity:1;visibility:visible;
+  border-color:var(--card-press-line);
+  box-shadow:0 0 0 1px var(--card-press-glow),0 0 14px var(--card-press-glow);
+}
+/* 右键封面：只要右键菜单还开着，被点的那张卡就一直亮蓝框（菜单收起才还原）。
+   书卡和文件夹卡都适用 —— 右键菜单是两种卡片共有的。 */
+.card.is-ctx .card-outline{
+  opacity:1;visibility:visible;
+  border-color:var(--card-press-line);
+  box-shadow:0 0 0 1px var(--card-press-glow),0 0 14px var(--card-press-glow);
+}
+/* 鼠标停在菜单的「删除」上、或按下去时：这一整圈的**外围灰框**由蓝转**红色自发光**。
+   菜单项本身不改样式（和另外四项一样），危险感只落在这张卡上；
+   松手 / 移开就随 .is-ctx 一起回到蓝框，选别的项也不会残留红色。
+   发光口径与搜索定位态的紫框同一套（贴边 1px 芯 + 近晕 + 远晕），
+   2026-11-30 用户反馈「太朴素、看着不明显」，所以把芯和两级晕都调亮、
+   再加一层更远的大晕，让这一圈在满屏封面里也一眼跳出来。 */
+.card.is-ctx.is-ctx-danger .card-outline{
+  border-color:#ff3b41;
+  box-shadow:0 0 0 1px rgba(255,59,65,.92),
+             0 0 9px rgba(255,59,65,.72),
+             0 0 22px rgba(255,42,52,.5),
+             0 0 40px rgba(255,42,52,.28);
+}
+html[data-theme="light"] .card.is-ctx.is-ctx-danger .card-outline{
+  border-color:#e0242b;
+  box-shadow:0 0 0 1px rgba(224,36,43,.8),
+             0 0 9px rgba(224,36,43,.5),
+             0 0 22px rgba(224,36,43,.34),
+             0 0 36px rgba(224,36,43,.18);
+}
+/* 多选态里被勾中的卡片：实心蓝描边（不加那圈发光，与按压 / 右键那套区分开）
+   + 右上角圆形序号角标（第几个选中：1、2、3…）。角标用 ::after 挂在 .card 上（不是封面里），
+   所以有书堆时也浮在书脊之上，且不随封面按压缩小。
+   序号来自 js/select-mode.js 写进卡片的 card.dataset.seln（content 用 attr 取，
+   所以取消中间一本、后面的序号前移时不用重建 DOM，改属性即可）。 */
+.card.is-selected .card-outline{
+  opacity:1;visibility:visible;
+  border-color:var(--card-press-line);
+  box-shadow:0 0 0 1px var(--card-press-glow);
+}
+/* 被选中的卡片抬到多选压暗层（.select-veil，z-index 30）之上 —— 「取消滤镜」的效果就是这么来的 */
+.card.is-selected{z-index:31}
+/* 搜索定位态（点过搜索结果之后）：那一张卡同样抬到压暗层之上，只有它不套那 50% 黑；
+   外面再给一圈**浅紫色自发光外框** —— 光靠「不压暗」这一点在满屏暗卡里不够跳（用户要求
+   「不然显得不够明显」；先试橙色嫌不好看、换紫色又说太老气，最终定为这一档偏亮的浅紫）。
+   发光用 box-shadow 三层（贴边 1px 芯 + 12px 近晕 + 28px 远晕），
+   卡片本身在 z-index 31、压暗层在 30，所以这圈光也画在遮罩之上的。
+   border-color 与 transition 复用 .card-outline 那条（150ms 缓变），出现即时。
+   见 js/shelf.js 的 CM.focusSearchHit / .is-hit-focus */
+.card.is-hit-focus{z-index:31}
+/* 定位态里，压暗层盖住的那些卡一律不吃鼠标（点、悬停、右键都到不了卡上）——
+   用户要求「只有先取消掉黑滤镜才能正常使用其他的，否则任何操作都禁用」。
+   只有定位那一张照常可点（再点一次才开读）。多选态例外：多选要能勾整片卡片，
+   所以 body.select-mode 时把这条让开（见本段下面的 :not(.select-mode)）。 */
+body.hit-focus:not(.select-mode) #grid .card:not(.is-hit-focus){pointer-events:none}
+.card.is-hit-focus .card-outline{
+  opacity:1;visibility:visible;
+  border-color:#cba8ff;
+  box-shadow:0 0 0 1px rgba(203,168,255,.7),0 0 12px rgba(203,168,255,.52),0 0 28px rgba(176,130,255,.3);
+}
+html[data-theme="light"] .card.is-hit-focus .card-outline{
+  border-color:#9a68ff;
+  box-shadow:0 0 0 1px rgba(154,104,255,.55),0 0 12px rgba(154,104,255,.3),0 0 26px rgba(140,90,240,.18);
+}
+.card.is-selected::after{
+  content:attr(data-seln);
+  position:absolute;z-index:7;top:-10px;right:-10px;
+  /* 一位数时是 36px 正圆（用户要求「放大一倍」）；两位数（10、11…）自动撑成等高的圆角药丸 */
+  min-width:36px;height:36px;padding:0 7px;box-sizing:border-box;
+  border-radius:18px;
+  line-height:36px;text-align:center;white-space:nowrap;
+  font-size:20px;font-weight:600;color:#fff;background:#2f6bd8;
+  font-variant-numeric:tabular-nums;
+  box-shadow:0 2px 8px rgba(0,0,0,.55);
+}
+.cover-lift{position:absolute;inset:0}
+/* 封面底部往上约 1/4 的黑滤镜：越贴近底边越深，到 25% 高度处完全透明。
+   只压暗画面（pointer-events:none），不影响点击；层级在封面图之上、进度线之下。
+   浓度集中在底边附近（0→15% 就吃掉大部分），往上用多段缓落，避免出现明显「灰带」边界。 */
+.cover::after{
+  content:'';position:absolute;left:0;right:0;bottom:0;height:25%;z-index:3;
+  pointer-events:none;
+  background:linear-gradient(to top,
+    rgba(0,0,0,.82) 0%,
+    rgba(0,0,0,.78) 8%,
+    rgba(0,0,0,.68) 18%,
+    rgba(0,0,0,.55) 30%,
+    rgba(0,0,0,.41) 43%,
+    rgba(0,0,0,.27) 57%,
+    rgba(0,0,0,.15) 71%,
+    rgba(0,0,0,.06) 85%,
+    rgba(0,0,0,.015) 94%,
+    rgba(0,0,0,0) 100%);
+}
+.cover-fg{
+  width:100%;height:100%;display:block;object-fit:cover;
+}
+.cover .ph{
+  width:100%;height:100%;display:flex;align-items:center;justify-content:center;
+  color:var(--muted);font-size:34px;opacity:.55;background:transparent;
+}
+/* 回收站中的书：封面右上角的**黑色封条**，写「距离自动清理还剩多久」（只到天 / 小时）。
+   封条的斜边就是**相邻两边中点连线**：封面上边中点 (80,0) → 右边中点 (160,120)，
+   斜率 120/80 = 1.5（≈56.3°），整个右上角被这块楔形填满、不留缝；
+   字是单独一层（.cover-age-t），按同一条斜边 rotate(56.3deg) 摆进楔形里，
+   15px 加粗红字（字号按封面宽度等比算，开书幕布的大封面也用它）；
+   多选勾中时字号角标要占住同一个角，所以这时候字先淡出、楔形留着。 */
+.cover-age{
+  /* 往外多铺 1px（只往右上两个人贴边的方向），是为了干掉右侧/顶部那条 1px 亮的细缝：
+     封面落在分数像素上（卡片 x 常是 76.44 这种），clip-path 的竖边正好落在两列像素之间，
+     最外那一列只染到 ~50% 黑、剩下露出封面画 —— 亮底封面上就看成「封条没贴紧」。
+     往外多画 1px 后，裁切边界交给 .cover{overflow:hidden} 的硬边，封面画不会再透出来；
+     多出来的 1px 被 .cover 裁掉，看不见。斜边因为盒子大了 1px 只挪了 0.5px。 */
+  position:absolute;inset:-1px -1px 0 0;z-index:5;pointer-events:none;
+  background:rgba(0,0,0,.80);
+  clip-path:polygon(100% 0, 50% 0, 100% 50%);
+}
+/* 字盒与封条都按「封面尺寸的百分比」写：同一套样式能直接铺到任意大小的封面上
+   （卡片 160×240 就是 74/34/108/27px 那一版）。
+   46.25% = 74/160、14.167% = 34/240、67.5% = 108/160、11.25% = 27/240。
+   字号也必须是比例的：9.375cqw = 封面的 9.375%（160 宽 → 15px，窄屏 132 宽 → 12.375px，
+   开书幕布的大封面 290 宽 → 27.19px）。之前是固定的 15px，窄屏卡片上封条缩了字没缩，
+   字会顶出楔形被边角裁掉，看着像封条偏了。 */
+.cover-age-t{
+  position:absolute;left:46.25%;top:14.167%;width:67.5%;height:11.25%;
+  display:flex;align-items:center;justify-content:center;
+  transform:rotate(56.3deg);transform-origin:50% 50%;
+  color:#ff6262;font-size:15px;font-size:9.375cqw;font-weight:700;letter-spacing:.04em;
+  text-align:center;white-space:nowrap;
+  text-shadow:0 1px 4px rgba(0,0,0,.9), 0 0 1px rgba(0,0,0,.7);
+  transition:opacity 120ms ease-out;
+}
+.card.is-selected .cover-age-t{opacity:0}
+.cover-spine{
+  position:absolute;left:0;top:0;bottom:0;width:6px;z-index:2;pointer-events:none;
+  background:linear-gradient(90deg,rgba(0,0,0,.40),rgba(255,255,255,.10) 48%,transparent);
+}
+
+.cover .bar{
+  position:absolute;left:0;bottom:0;height:2px;z-index:4;
+  background:var(--cover-prog);border-radius:0;box-shadow:none;
+}
+
+/* ---------------------------------------------------------------- 固定文字区
+   高度恒定 61px（两行标题 + 一行小字 + 空距），短标题时下方自然留白，
+   但所有卡片等高、灰框高度一致；小字仍在标题的「下一行」自然紧跟。 */
+.card-text{
+  position:relative;z-index:2;height:var(--card-text-h);
+  background:transparent;
+}
+
+/* 标题：最多两行、无省略号、显示到最后一个完整字。
+   不用 -webkit-line-clamp（那会在行尾画省略号）：max-height 卡两行 + overflow:hidden
+   把第三行整行裁掉，overflow-wrap:anywhere 保证中文逐字换行、不会被横向切出半个字。 */
+.card .name{
+  position:relative;
+  margin:0;height:auto;
+  max-height:calc(var(--card-text-pad) + var(--card-name-size) * var(--card-line) * 2);
+  padding:var(--card-text-pad) 0 0;
+  background:transparent;border:0;border-radius:0;
+  font-size:var(--card-name-size);line-height:var(--card-line);
+  color:var(--card-name);font-weight:400;
+  display:block;overflow:hidden;
+  word-break:normal;overflow-wrap:anywhere;white-space:normal;text-overflow:clip;
+  transform:none!important;transition:none!important;animation:none!important;
+}
+
+/* 小字：紧跟标题的实际行数，不固定在第三行；文案为空也保留这一行。 */
+.card .meta{
+  position:relative;
+  margin:0;height:auto;padding:var(--card-meta-pad) 0 0;
+  background:transparent;border:0;
+  font-size:var(--card-meta-size);line-height:var(--card-meta-line,1.3);color:var(--card-meta);font-weight:400;
+  white-space:nowrap;overflow:hidden;text-overflow:clip;
+  transform:none!important;transition:none!important;animation:none!important;
+}
+
+/* 窄屏只收窄列宽与间距，卡片的封面比例、55px 文字区、圆角与灰框规格不变。 */
+@media(max-width:640px){
+  .grid{grid-template-columns:repeat(auto-fill,132px);gap:18px 12px}
+}

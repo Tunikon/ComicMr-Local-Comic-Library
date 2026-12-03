@@ -1,0 +1,103 @@
+/* pins.css —— 「指定排序」（锁定顺序）的两处外观，逻辑在 toolbar.js / pins.js：
+
+   ① 多选态顶栏那颗 #ct-pin：只在多选态出现（排序 / 筛选 / 全屏已收起，位置正好空出来），
+      回收站页不出现 —— 回收站只有一列被删的单本，顺序由后端定（最近删的在最前），
+      没有「层」可锁。
+   ② 被锁定的卡片左上角的**圆形名次标**：锁定名次 1、2、3…（第一个 = 排在这一层最前）。
+      与右上角的多选序号区分开：那边是 36px 蓝圆（选中次序，只在多选态可见），
+      这边是 27px 浅粉圆（锁定名次，平时一直可见）。
+
+      口径演进（2026-12-01，全按用户反馈迭代）：
+        暖金 20px（134）→ 浅粉自发光 24px（136）→ 浅蓝绿黑字 24px（137）→
+        茶绿白字 + 大光晕（138）→ 淡蓝扁平 + 1px 亮边（139）→ 36px + 3px 白环（140）→
+        18px 去环实心圆（141）→ 27px（142）→ 20×30 圆角书签（蓝，143）→
+        浅粉书签 + 贴封面左上角（144）→ 27px 浅粉圆 + 白字（145）→
+        **扁平浅粉圆 + 白字、彻底去掉渐变/内阴影/投影（146）**。
+
+      140 的教训：1px 描边用 `box-shadow:0 0 0 1px` 画会被整像素吸附，1× 下一段纯白一段半白
+      = 肉眼「像素感」；要描边必须 ≥3px 且用真 `border`。
+      141/142 的教训：小尺寸上不要加外发光，光晕在小圆上就是一层雾。
+      143~145 的教训：渐变 + 内阴影 + 压印那一套虽然是「高级感」，但和本项目的整体风格不搭 ——
+      卡片本身是"封面无底色、无投影、无高光、硬边直角"的扁平体系（见 card.css 的封面铁律），
+      角标一旦有材质就像贴上去的贴纸。**所以这里回到纯色扁平**：不渐变、不内阴影、不投影、不压印。
+
+      146（用户：去掉高级感，和整体风格不搭）：
+        · 只剩一个**纯色玫瑰粉圆** `#d95f8f` + **白字** 800 / 16px（147 按「颜色加深」把
+          浅粉 `#f094b7` 压深两档到这里；浅色主题 `#cf547f`）；
+        · 位置不变：`left:0;top:0` 贴封面左上角内沿（.card 顶边 = 封面顶边，书脊带在顶边之上）；
+        · 无 `box-shadow`、无 `text-shadow`（对比度靠颜色本身：白字对 `#d95f8f` 约 3.4:1，
+          16px/800 在 1× 下读得清）；
+        · `transform:translateZ(0)` 保留 —— 合成层走灰度抗锯齿，白字不带橙/青彩边。 */
+
+#ct-pin{display:none}
+body.select-mode #ct-pin{display:inline-flex}
+body.select-mode #cover-tools.is-trash #ct-pin{display:none}
+
+/* 阶段 159：指定排序实时编辑态 —— 按钮呼吸浅紫色；其他批量动作暂时收起，
+   退出 pin-mode 后立即恢复（移动到 / 回收站的恢复）。 */
+body.pin-mode #ct-pin{
+  color:#eadfff;
+  background:rgba(170,145,255,.20);
+  animation:pinBreath 1.8s ease-in-out infinite;
+}
+body.pin-mode #ct-pin:hover{background:rgba(170,145,255,.30)}
+body.pin-mode #ct-move,
+body.pin-mode #ct-restore{visibility:hidden;pointer-events:none}
+@keyframes pinBreath{
+  0%,100%{background-color:rgba(170,145,255,.18)}
+  50%{background-color:rgba(170,145,255,.34)}
+}
+html[data-theme="light"] body.pin-mode #ct-pin{
+  color:#5b3fa8;
+  background:rgba(139,92,246,.12);
+  animation-name:pinBreathLight;
+}
+html[data-theme="light"] body.pin-mode #ct-pin:hover{background:rgba(139,92,246,.20)}
+@keyframes pinBreathLight{
+  0%,100%{background-color:rgba(139,92,246,.10)}
+  50%{background-color:rgba(139,92,246,.22)}
+}
+
+/* 角标内容取 card.dataset.pin（pins.js 每次重画后写上；被解绑的卡不留属性） */
+.card.is-pinned::before{
+  /* 角标离封面顶边的距离（149）：贴在 0 会和书脊带的下沿连成一整块，看着像书脊塌了，
+     往下让出 3px 就和书脊分得开；这个距离也参与下面的缩放，按压时按比例一起收。 */
+  --pin-inset-y:3px;
+  content:attr(data-pin);
+  position:absolute;z-index:7;left:0;top:var(--pin-inset-y);
+  min-width:27px;height:27px;padding:0 4px;box-sizing:border-box;
+  border-radius:13.5px;
+  background:#d95f8f;
+  display:flex;align-items:center;justify-content:center;
+  font-size:16px;font-weight:800;line-height:1;
+  color:#ffffff;
+  font-variant-numeric:tabular-nums;
+  box-shadow:none;
+  text-shadow:none;
+  pointer-events:none;
+  /* 按压中心 = 封面中心（**必须在基础规则里就写死**，见 149 的教训）：
+     封面宽 = var(--card-w)、高 = 1.5 倍，所以在角标自身坐标系里是 (w/2, w*0.75)；
+     有书堆时 .cover-box 的原点还要上移 (--stack-h - 1px)/2，这里用同一项抵消，
+     再减掉角标自己下移的 --pin-inset-y（px 原点是相对角标自身顶边量的）。 */
+  transform-origin:
+    calc(var(--card-w) / 2)
+    calc(var(--card-w) * 0.75 - (var(--stack-h, 1px) - 1px) / 2 - var(--pin-inset-y));
+  transform:translateZ(0);
+  /* 按压动画：与 .cover-box 同一套时长与缓动（card.css 的 --card-press-ms / cubic-bezier），
+     让角标跟着封面一起往里缩、松手一起回到原位，而不是浮在上面不动。 */
+  transition:transform var(--card-press-ms) cubic-bezier(.2,.75,.3,1);
+}
+/* 封面按压时（.card.is-press → .cover-box 缩到 --card-press-scale），角标按**已经写死在基础规则里的
+   同一个原点**缩下去。
+   149 的坑：原点原来只写在按压态里，静止态用的是默认圆心（13.5,13.5）—— 那 120ms 里浏览器会一边
+   把 origin 从圆心插值到 (80,120) 一边插值 scale，角标先原地缩、后半段才往右挪，看起来就是
+   「按下去的时候角标整体往左飘一下」。原点在两态里必须是同一个值，origin 才不参与动画。 */
+.card.is-press.is-pinned::before{
+  transform:translateZ(0) scale(var(--card-press-scale));
+}
+html[data-theme="light"] .card.is-pinned::before{
+  background:#cf547f;
+  color:#ffffff;
+}
+
+

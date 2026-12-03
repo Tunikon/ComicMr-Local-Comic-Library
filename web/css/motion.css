@@ -1,0 +1,271 @@
+
+
+:root{
+  /* ---- Fluent 官方四值 ---- */
+  --ease-decel:cubic-bezier(.1,.9,.2,1);   /* Decelerate：进场 */
+  --ease-accel:cubic-bezier(.9,.1,1,.2);   /* Accelerate：退场 */
+  --ease-std:cubic-bezier(.8,0,.2,1);      /* Standard：状态切换 */
+  --t-enter:300ms;                         /* 进场位移（Fluent duration-3） */
+  --t-exit:200ms;                          /* 退场位移（Fluent duration-2，比进场短） */
+  --press-speed:180ms;                     /* 按压松开后回到常态的时长 */
+}
+
+/* ---------------------------------------------------------- 1. 按钮：按压加深
+   先把「颜色」做成可过渡属性；然后在 :hover / :active 里把时长压成 0s ——
+   进入悬停与按下都瞬时生效，离开这两个状态才走 .18s 缓动回落。 */
+.rbtn,.rbtn-mode,.rpbtn,.nav-item,.nav-toggle,.back-btn,
+.ct-btn,.ct-menu-item,.reader-menu-item{
+  transition:background-color var(--press-speed) var(--ease-std),
+             color var(--press-speed) var(--ease-std),
+             box-shadow var(--press-speed) var(--ease-std),
+             transform var(--press-speed) var(--ease-std);
+}
+.rbtn:hover,.rbtn-mode:hover,.rpbtn:hover,.nav-item:hover,.nav-toggle:hover,.back-btn:hover,
+.ct-btn:hover,.ct-menu-item:hover,.reader-menu-item:hover,
+.rbtn.is-press,.rbtn-mode.is-press,.ct-btn.is-press,.back-btn.is-press{
+  transition-duration:0s;
+}
+
+/* ---- 顶栏三类按钮（阅读器 .rbtn / 书架 .ct-btn / 返回 .back-btn）：
+   常态透明 → 悬停提亮 → 按下更亮 + 轻微缩小（.is-press）→ 松手由 core.js
+   挂 .is-settled 回默认底色并压住悬停，指针离开才恢复。
+   这里不再写 :active 底色：浏览器原生 :active 会和 .is-press 同优先级打架。 ---- */
+/* 返回按钮只保留上面那套状态规则，按下不再额外压深一档 */
+ 
+/* ---- 阅读器底栏（暗红）：盖一层 24% 黑，红压深但仍是红 ---- */
+.rpbtn:active{background:rgba(0,0,0,.24)}
+
+/* ---- 常驻左栏：按下态交给 layout.css 的 .is-press（灰 #606060 / 浅色 #d6dae1），
+   这里不再用 .nav-item:active —— 那条 rgba(0,0,0,.34) 会压掉灰底，按住不放时整块看着像透明。 ---- */
+
+/* ---- ☰ 品牌方块：悬停转中性灰 → 按下瞬时变灰白 → 松手立刻回落
+   （松手时指针还停在块上就回到灰，移开才回到品牌红）。颜色一律 0s，瞬时切换，
+   不跟着红底做渐变。
+   按压作用在 #sidebar-brand 整块上（整个 48px 矩形连红底一起缩），
+   不是里面那层透明按钮自己缩 —— 那样只有图标在动、四周红边不动，看着像"内层被按"。
+   幅度 .972 比封面的 .955 轻一档；.is-press 由 layout.js 的 pointerdown 挂、pointerup 摘。 ---- */
+.sidebar-brand .nav-toggle,
+#sidebar-brand .nav-toggle{
+  transition:background-color 0s linear,
+             color 0s linear;
+}
+.sidebar-brand .nav-toggle:hover,
+#sidebar-brand .nav-toggle:hover{background:#404040;color:#fff}
+.sidebar-brand .nav-toggle:active,
+#sidebar-brand .nav-toggle:active{background:#6b6b6b;color:#fff}
+
+.sidebar-brand,
+#sidebar-brand{
+  transform-origin:50% 50%;
+  transition:background 120ms linear,
+             transform 90ms cubic-bezier(.2,.75,.3,1);
+  will-change:transform;
+}
+.sidebar-brand.is-press,
+#sidebar-brand.is-press{transform:scale(.958)}
+
+/* ---- 书架顶栏 / 工具栏：按压态同样交给 .is-press（见 toolbar.css） ---- */
+
+/* ---- 两处下拉菜单：悬停色再深一档，当前项（#545454）也再深一档 ---- */
+.reader-menu-item:active{background:#262626;color:#fff}
+.reader-menu-item.is-current:active{background:#3d3d3d;color:#fff}
+.ct-menu-item:active{background:rgba(0,0,0,.22)}
+html[data-theme="light"] .ct-menu-item:active{background:rgba(20,24,35,.12)}
+
+/* ---------------------------------------------------------- 2. 界面切换：缓动
+   方向口径不变（顶栏从上淡入 / 原路滑上淡出，底栏反方向，左栏只淡不位移，
+   见 layout.css 与 reader.css 的注释）；这里只换「时长 + 曲线」，
+   并且按进出两个方向分别给值。
+
+   阅读控件整套（顶栏 / 底栏 / 中央信息层 / 暗化层 / 常驻左栏）只认一组时长与一条曲线：
+   **进场 336ms、退场 240ms，Standard（.8,0,.2,1）**。三个方向必须完全同值同曲线 ——
+   之前顶栏位移 420ms Standard、透明度 320ms Decelerate，左栏又只跟透明度，
+   结果 Decelerate 在 1/5 时间就走掉四成，左栏早早亮完、上下栏还在滑，节奏明显两套。
+   336ms = 原 420ms 按「上下栏加速 1.25 倍」折算（420 / 1.25），数值在 reader.css
+   的 --reader-in / --reader-out 一组变量里，左右栏与上下栏共用。 */
+.reader:not(.chrome-hidden) .reader-chrome{
+  transition:transform var(--reader-in) var(--ease-std),
+             opacity var(--reader-in-soft) var(--ease-std);
+}
+.reader.chrome-hidden .reader-chrome{
+  transition:transform var(--reader-out) var(--ease-std),
+             opacity var(--reader-out-soft) var(--ease-std);
+}
+
+/* ---- 进入阅读的那一下：左栏、顶栏、底栏、中央信息层、暗化层一起在 120ms 内褪干净。
+   rise-enter 只在开场那 256ms 里挂着（reader.js 在 reveal 时加、上移结束就摘），
+   所以之后单击唤出 / 收起控件仍然走上面的 336 / 240 常速。
+   不加这条的话，上移 256ms 还在跑、侧栏却要拖 240ms 慢慢淡，
+   两套节奏叠在一起，看着就是「进阅读了，左边还在磨蹭」。 */
+/* ---- 进入阅读的那一下：左栏直接让位，不做淡出。
+   它压在 #reader 之上（z-index 62），只要还在，就是最左 48px 一条盖在内容上；
+   读起来就是「内容在升，左边还留着一道栏」。所以开场这一段（rise-enter 只在
+   上移那 256ms 里挂着，reader.js 加、结束就摘）把 transition 关掉，让它在
+   阅读层出现的那一帧就消失，位置立刻交给内容；上移结束后单击唤出 / 收起控件
+   仍然走常速（进场 336ms、退场 240ms）。 */
+body.reading.rise-enter.chrome-hidden .sidebar{
+  transition:none;
+  background:var(--sidebar-bg);
+}
+body.reading.rise-enter.chrome-hidden .sidebar-brand{
+  background:var(--sidebar-brand);
+}
+.reader.rise-enter.chrome-hidden .reader-chrome{
+  transition:transform 120ms linear, opacity 120ms linear;
+}
+.reader.rise-enter.chrome-hidden .reader-info,
+.reader.rise-enter.chrome-hidden .reader-bg,
+.reader.rise-enter.chrome-hidden .reader-line{
+  transition:opacity 120ms linear, visibility 0s linear 120ms;
+}
+
+/* 中央信息层：visibility 用 0s + 延迟来「卡点」，进场立刻可见、退场等淡完再藏 */
+.reader:not(.chrome-hidden) .reader-info{
+  transition:opacity var(--reader-in) var(--ease-std),
+             visibility 0s linear 0s;
+}
+.reader.chrome-hidden .reader-info{
+  transition:opacity var(--reader-out) var(--ease-std),
+             visibility 0s linear var(--reader-out);
+}
+
+/* 页级暗化层 / 2px 细进度线 */
+.reader:not(.chrome-hidden) .reader-bg,
+.reader:not(.chrome-hidden) .reader-line{
+  transition:opacity var(--reader-in-soft) var(--ease-std);
+}
+.reader.chrome-hidden .reader-bg,
+.reader.chrome-hidden .reader-line{
+  transition:opacity var(--reader-fade-out) var(--ease-std);
+}
+
+/* 常驻左栏：只淡入淡出，绝不写 transform。
+   跟上下栏同一时长（336 / 240ms）+ 同一条 Standard，起落同拍、同帧结束。 */
+body:not(.chrome-hidden) .sidebar{
+  transition:opacity var(--reader-in) var(--ease-std);
+}
+body.chrome-hidden .sidebar{
+  transition:opacity var(--reader-out) var(--ease-std);
+}
+
+/* 两处下拉菜单：进场 300ms Decelerate（淡入 + 从上方 8px 落位），
+   退场 150ms Accelerate 淡出 —— 同样是「进慢出快」。
+   .hidden 不再 display:none，改成 visibility，才能播退场；pointer-events 一并关掉。 */
+.reader-menu,.ct-menu{
+  opacity:1;visibility:visible;transform:none;
+  transition:opacity var(--t-enter) var(--ease-decel), transform var(--t-enter) var(--ease-decel);
+}
+.reader-menu.hidden,.ct-menu.hidden{
+  display:block!important;opacity:0;visibility:hidden;pointer-events:none;
+  transform:translateY(-8px);
+  /* visibility 必须延迟到淡完再翻，否则 opacity 的淡出会被立刻切断、什么也看不见 */
+  transition:opacity 150ms linear, transform 150ms var(--ease-accel), visibility 0s linear 150ms;
+}
+
+/* 阅读器整层：出现时淡入（display 一变就播一次）。
+   注意：animation 简写里的 var() 在 Chromium 下会把 timing-function 吞掉（实测
+   报 linear），所以曲线一律用独立的 animation-timing-function 写。 */
+.reader:not(.hidden){animation:cm-fade-in var(--t-exit) both;animation-timing-function:var(--ease-decel)}
+@keyframes cm-fade-in{from{opacity:0}to{opacity:1}}
+
+/* 开书幕布：进场要快（90ms，遮住书架的瞬间不能拖），出场慢一档（240ms，
+   与阅读画面同长做交叉淡入）。visibility 跟着 opacity 的时长走，退干净了才隐藏。 */
+.reader-curtain{transition:opacity var(--reader-page-in) linear, visibility 0s linear var(--reader-page-in)}
+.reader-curtain.on{transition:opacity 90ms linear, visibility 0s linear 0s}
+/* 开场期间先藏住舞台，交叉淡入时只动 opacity */
+.reader.curtain-wait #stage{opacity:0}
+.reader.page-in #stage{animation:cm-page-in var(--reader-page-in) both;animation-timing-function:linear}
+@keyframes cm-page-in{from{opacity:0}to{opacity:1}}
+
+/* toast：进场 Decelerate、退场 Accelerate */
+#toast{transition:opacity 150ms linear, transform var(--t-exit) var(--ease-accel)}
+#toast.show{transition:opacity var(--t-exit) var(--ease-decel), transform var(--t-enter) var(--ease-decel)}
+
+/* ---------------------------------------------------------- 3. 左栏展开 / 收起
+   书架态点 ☰：栏宽 48 → 288、收起回 48，两段都匀速（linear）。
+   时长累计缩到 2.1 倍速（先按 1.4 缩过 40%，用户这次又要求快 50% → 1.4 × 1.5 = 2.1）：
+   展开 300 → 143ms，收起 200 → 95ms，直接由 --t-enter / --t-exit 折算。
+   按钮名字的错峰淡入在 layout.css，跟着同一比例缩。
+   状态选择器都带 :not(.reading)，所以阅读态仍然只走下面那条「只淡不位移」。
+   这两条必须写在上面 opacity 那组规则之后，否则会把 width 缓动整条覆盖掉。 */
+body:not(.reading) .sidebar{
+  /* 只给宽度和透明度做缓动；背景色不写 transition —— 换主题时左栏要和主界面
+     同一帧切色，否则会出现「主界面已变、左栏还在慢慢褪」的不同步。 */
+  transition:width calc(var(--t-exit) / 2.1) linear,
+             opacity calc(var(--t-enter) / 2.1) linear;
+}
+body:not(.reading).nav-open .sidebar{
+  transition:width calc(var(--t-enter) / 2.1) linear,
+             opacity calc(var(--t-enter) / 2.1) linear;
+}
+
+/* ---------------------------------------------------------- 4. 界面切换
+   口径：整块一起动，不是各元件各动各的。位移加在 #main 上 —— 它包住顶栏
+   （返回箭头 / 标题 / 排序筛选更多）、卡片网格、空态与两个整页视图
+   （管理个人文件夹 / 设置），所以「顶栏 + 正文 + 工具按钮」是一张完整的纸在走。
+   左栏（#sidebar）在 #main 之外，常驻不参与位移。
+     进下一级 / 进整页：旧整页 104ms 上移 30px 淡出 → 新整页 256ms 从 +104px
+                     升到原位（明显能看出的「整体上移」）
+     返回：旧整页 160ms 整块下坠 112px 淡出 → 上一层 208ms 从 -34px 落回原位
+           （先整块往下走，再过渡到返回后的界面）
+   （数值是原 130/320/200/260 按 1.25 倍速折算的结果，位移与曲线不变。）
+   位移一屏的百分之八到九：够看出「整张纸在动」，又不会变成从屏幕底飞到顶。
+   退场曲线的 `--ease-accel`（cubic-bezier(.9,.1,1,.2)）前半段几乎不动、最后 30ms
+   一下甩出去 —— 十几十 px 时看不出来问题，跑上百 px 就变成「先不动再突然掉」。
+   所以这四段改用温和一点的自定义曲线（退场 `.4,0,1,1`、进场 `.1,.9,.2,1`），
+   位移全程都能被眼睛跟住。曲线的 var() 不能写进 animation 简写
+   （Chromium 会把 timing-function 吞掉），一律另起 animation-timing-function。 */
+@keyframes cm-lv-fwd-out{from{opacity:1;transform:none}to{opacity:0;transform:translate3d(0,-30px,0)}}
+@keyframes cm-lv-fwd-in {from{opacity:0;transform:translate3d(0,104px,0)}to{opacity:1;transform:none}}
+@keyframes cm-lv-back-out{from{opacity:1;transform:none}to{opacity:0;transform:translate3d(0,112px,0)}}
+@keyframes cm-lv-back-in {from{opacity:0;transform:translate3d(0,-34px,0)}to{opacity:1;transform:none}}
+
+#main.fx-fwd-out{animation:cm-lv-fwd-out 104ms both;animation-timing-function:cubic-bezier(.4,0,1,1)}
+#main.fx-fwd-in {animation:cm-lv-fwd-in 256ms both;animation-timing-function:cubic-bezier(.1,.9,.2,1)}
+#main.fx-back-out{animation:cm-lv-back-out 160ms both;animation-timing-function:cubic-bezier(.4,0,1,1)}
+#main.fx-back-in {animation:cm-lv-back-in 208ms both;animation-timing-function:cubic-bezier(.1,.9,.2,1)}
+
+/* 点搜索结果跳层（CM.focusSearchHit）不再有专用动画：直接走 fx-fwd-out / fx-fwd-in 那套整页上下滑，
+   和「进层」完全同款。原来那套「只淡出淡入」的 cm-hit-* 已删除 —— 当时的理由是位移会给 #main 挂
+   transform、压暗层（position:fixed）的包含块随之改变而漂出亮边；现在 layout.css 在动画期间把遮罩
+   的锚点改成相对 #main（见 `#main:is(.fx-*) .select-veil`），遮罩跟着页面一起滑、严丝合缝，
+   就不必再为这一段换播法了。 */
+
+/* 进阅读器不再整层上移。2026-11 这一版把开场过渡重做成「封面从书架那张卡片上飞出来」：
+   位移只发生在幕布里那一张封面上（FLIP，起点终点都由 reader.js 实测 rect 算出），
+   阅读层自己原地、只做透明度交叉。原来的 cm-reader-rise / cm-stage-rise 两套整层位移
+   已删除 —— 留着会和封面飞行叠成「两层同时往上滑」的怪动作。 */
+
+/* ---------------------------------------------------------- 5. 进入阅读器的加载层
+   这个元件本身就是「等待」的语义，所以节奏和别处相反：出场要快、退场更要快，
+   停留期间只有那截红弧在匀速自转（1.1s 一圈，不加速不减速，避免晃眼）。
+   进场 120ms 淡入 + 200ms 从 .86 微放大到 1（Decelerate，仅此一处允许极轻微缩放，
+   因为它出现时画面本来就是空的，不会和任何内容打架）；
+   退场 150ms linear 淡出 —— 比进场短，退干净再交还给漫画页。 */
+.reader-load{opacity:1;visibility:visible;
+  transition:opacity 150ms linear, visibility 0s linear 150ms}
+.reader-load.hidden{
+  display:flex!important;opacity:0;visibility:hidden;pointer-events:none;
+  transition:opacity 150ms linear, visibility 0s linear 150ms;
+}
+.reader-load:not(.hidden){animation:cm-load-in 120ms both;animation-timing-function:var(--ease-decel)}
+.reader-load:not(.hidden) .rl-ring{animation:cm-load-pop 200ms both;animation-timing-function:var(--ease-decel)}
+/* 自转是匀速循环，曲线不参与 */
+.reader-load svg{animation:cm-spin 1.1s linear infinite}
+@keyframes cm-load-in{from{opacity:0}to{opacity:1}}
+@keyframes cm-load-pop{from{opacity:0;transform:scale(.86)}to{opacity:1;transform:none}}
+@keyframes cm-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+
+/* 系统开了「减少动态效果」时全部停掉 */
+@media(prefers-reduced-motion:reduce){
+  .reader,.reader-chrome,.reader-info,.reader-bg,.reader-line,.sidebar,
+  .reader-menu,.ct-menu,.rbtn,.rbtn-mode,.rpbtn,.nav-item,
+  .nav-toggle,.ct-btn,.ct-menu-item,.reader-menu-item,#toast,#main,
+  .nav-item .nav-label,.reader-load,.reader-load svg{
+    animation:none!important;transition:none!important;
+  }
+}
+
+
+
+

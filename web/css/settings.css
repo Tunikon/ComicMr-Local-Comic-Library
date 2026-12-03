@@ -1,0 +1,416 @@
+
+
+:root{
+  --sp-blue:#0078d4;                 
+  --sp-border:rgba(255,255,255,.26);
+  --sp-border-hover:rgba(255,255,255,.52);
+  --sp-line:rgba(255,255,255,.14);
+  --sp-dim:rgba(236,238,242,.62);
+  --sp-dim2:rgba(236,238,242,.46);
+  --sp-track-off-border:rgba(255,255,255,.86);  /* 未启用：1px 白描边 */
+  --sp-track-on-bg:#1a73e8;          /* 选中：蓝色实心胶囊 */
+  --sp-ctrl-bg:rgba(0,0,0,.10);
+  --sp-sel-bg:rgba(0,0,0,.30);       /* 半透明黑：底图亮的时候 58% 会压得太死，降到 30% 让框透出底图 */
+  --sp-sel-border:rgba(255,255,255,.62); /* 实测 1px 边框 ≈ rgb(174,174,174) */
+  --sp-sel-border-hover:rgba(255,255,255,.82);
+  --sp-menu-bg:rgba(0,0,0,.30);   /* 跟下拉框同一个底色：展开时首行盖住框，两层叠起来才 51%，不会跳成一块实黑 */
+  --sp-menu-sel:#1a539b;             
+  --sp-col:300px;                    
+  --rm-bg:rgba(18,19,22,.86);        /* 智能重命名面板：比下拉菜单更实一点，文字多，要保证可读 */
+  --rm-line:rgba(255,255,255,.3);     /* 面板内部分隔线：比设置页通用的 --sp-line 亮一档，层次才分得开 */
+  --rm-bar-line:rgba(255,255,255,.16);    /* 规则条：透明白框的边 */
+  --rm-bar-line-off:rgba(255,255,255,.07);/* 停用后的条：框线退到几乎看不见 */
+  --rm-bar-float:rgba(26,27,31,.97);      /* 拖动中的条要浮起来，底得实到能遮住下面的条 */
+  --rm-row-hover:rgba(255,255,255,.07);
+}
+html[data-theme="light"]{
+  --sp-border:rgba(20,24,35,.24);
+  --sp-border-hover:rgba(20,24,35,.5);
+  --sp-line:rgba(20,24,35,.14);
+  --sp-dim:rgba(28,32,41,.62);
+  --sp-dim2:rgba(28,32,41,.46);
+  --sp-track-off-border:rgba(20,24,35,.42);
+  --sp-track-on-bg:#0f6cbd;
+  --sp-ctrl-bg:rgba(255,255,255,.7);
+  --sp-sel-bg:#ffffff;
+  --sp-sel-border:rgba(20,24,35,.52);
+  --sp-sel-border-hover:rgba(20,24,35,.72);
+  --sp-menu-bg:#ffffff;
+  --sp-menu-sel:#0f6cbd;
+  --rm-bg:rgba(255,255,255,.93);
+  --rm-line:rgba(20,24,35,.26);
+  --rm-bar-line:rgba(20,24,35,.2);
+  --rm-bar-line-off:rgba(20,24,35,.08);
+  --rm-bar-float:#ffffff;
+  --rm-row-hover:rgba(20,24,35,.06);
+}
+
+.settings-page{
+  padding:0 0 90px;
+  flex:1 1 auto;min-height:0;
+  overflow-y:auto;overflow-x:hidden;
+}
+
+/* ------------------------------------------------------------------ 页签 */
+
+.sp-tabs{
+  display:flex;align-items:flex-end;gap:26px;
+  padding:6px 26px 0;border-bottom:1px solid var(--sp-line);
+  
+  position:sticky;top:0;z-index:10;background:var(--bg);
+}
+.sp-tab{
+  padding:0 0 11px;font-size:13px;color:var(--sp-dim);
+  background:none;border:0;transition:color 160ms linear;
+}
+.sp-tab:hover{color:var(--text)}
+.sp-tab.is-active{color:var(--text);font-weight:600}
+
+/* --------------------------------------------------------------- 正文区 */
+.sp-body{padding:22px 26px 0}
+.sp-panel{max-width:var(--sp-col)}
+/* 通用页：**两列，以画面中线为分隔**。
+   左列＝原来那串纵向设置（x=74 起、宽 --sp-col）；
+   中线（x = 50vw）处切一刀，右列从 652 往右 26px 起画（678 起、同样宽 300），
+   右列第一行挂「窗口尺寸」这类动作项（.sp-aside），与左列「主题」同一行、同宽、同一内距 ——
+   两列因此是对齐的（同宽、同顶、各自离所属半区边界 26px），而不是并成一列。
+   中线那条白色 1px 竖线画在 ::before 上：往上吃到页签条下的内边距，往下收到列表末尾。
+   两列都只占一个 --sp-col，所以要给 .sp-field 明确宽度（只靠 justify-items 会让下拉跟着轨道拉宽）。
+   calc 里的 74px = 左栏 48 + .sp-body 左内边距 26，改这两处时一起改。 */
+#sp-general{
+  max-width:none;position:relative;
+  display:grid;grid-template-columns:calc(50vw - 74px) 1fr;
+  column-gap:26px;row-gap:0;align-content:start;justify-items:start;
+}
+#sp-general > .sp-field{grid-column:1;width:var(--sp-col)}
+#sp-general > .sp-field.sp-aside{grid-column:2;grid-row:1;width:var(--sp-col)}
+/* 中线分隔线：白色 1px，画在整页（#settings-page）的背景上 —— 这样它从页签下方
+   一直贯到页面底边，不随内容高度截断，也不参与滚动。只在「通用」页签开（见 CM.settingsTab
+   给 #settings-page 挂的 .is-general），快捷键 / 关于两页没有中线。 */
+.settings-page.is-general{
+  --sp-divider:rgba(255,255,255,.46);
+  background-image:linear-gradient(90deg,
+    transparent calc(50vw - 48px),
+    var(--sp-divider) calc(50vw - 48px),
+    var(--sp-divider) calc(50vw - 48px + 1px),
+    transparent calc(50vw - 48px + 1px));
+  background-repeat:no-repeat;
+}
+html[data-theme="light"] .settings-page.is-general{--sp-divider:rgba(20,24,35,.26)}
+/* 快捷键与关于两页要横着放开键帽 / 日志行，比通用页那条窄列宽一些 */
+#sp-keys,#sp-about{max-width:560px}
+
+/* 通用页从主题直接开始，一列平铺 8 项：
+   页顶提示条与「阅读设置 / 书库设置」两个小节标题都已按用户要求删除，
+   对应的 .sp-sec 样式一并清掉。 */
+
+/* 一项设置：标签 → 控件 → 说明小字，间距都是 6 / 8px */
+.sp-field{margin-bottom:20px}
+.sp-label{font-size:13px;color:var(--text);margin-bottom:7px}
+.sp-desc{margin-top:6px;font-size:11.5px;line-height:1.55;color:var(--sp-dim2)}
+
+/* 带齿轮的标题行：齿轮紧跟在标题文字后面（不是贴到列的右端），
+   按钮只有字形那么大，不设宽高、不留内边距 —— 可点范围就是这颗 ⚙ 本身，
+   悬停 / 按下只换图标颜色，不出现任何矩形底色。 */
+.sp-label.has-gear{display:flex;align-items:center;gap:5px}
+.sp-gear{
+  display:inline-block;width:auto;height:auto;padding:0;margin:0;
+  background:none;border:0;
+  font-size:12px;line-height:1.25;color:var(--sp-dim);
+  transition:color 140ms linear;
+}
+.sp-gear:hover{color:var(--sp-blue)}
+.sp-gear:active{color:var(--sp-blue);filter:brightness(.85)}
+/* 齿轮现在可点，点完会拿到焦点 —— 浏览器默认会画一个方块框，跟这颗「只有字形」的按钮不搭；
+   鼠标点去掉，键盘 Tab 过来仍留一圈细描边 */
+.sp-gear:focus{outline:none}
+.sp-gear:focus-visible{outline:1px solid var(--sp-sel-border);outline-offset:2px}
+html[data-theme="light"] .sp-gear{color:var(--sp-dim2)}
+html[data-theme="light"] .sp-gear:hover{color:var(--sp-menu-sel)}
+html[data-theme="light"] .sp-gear:active{color:var(--sp-menu-sel);filter:brightness(.9)}
+
+
+.set-select{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  width:100%;height:31px;padding:0 10px 0 12px;
+  border:1px solid var(--sp-sel-border);
+  background:var(--sp-sel-bg);color:var(--text);font-size:13px;text-align:left;
+  /* 不加 backdrop-filter：半透明只做色层，不把后面的背景图糊掉 */
+  transition:border-color 160ms linear,background 160ms linear;
+}
+.set-select:hover{border-color:var(--sp-sel-border-hover)}
+.set-select:focus-visible{outline:none;border-color:var(--sp-sel-border-hover)}
+.set-select[disabled]{opacity:.7}
+/* 展开态：不做任何外观变化 —— 列表会把它整个盖住，框若换成亮底，
+   收起那 120ms 里会露出一个「亮的框」再跳回常态，反而突兀。
+   这个类只留给逻辑判断用（settings.js 的 closeSetMenu 会摘掉它）。 */
+.set-select .ss-val{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.set-select .ico-chev{width:11px;height:11px;flex:none;color:rgba(255,255,255,.8);
+  fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+html[data-theme="light"] .set-select .ico-chev{color:rgba(20,24,35,.72)}
+
+/* 开关：38×18 的胶囊 + 圆钮（滑动 200ms，Windows 的 FastOutSlowIn 曲线）。
+   未启用 = 内部**透明** + 2px 白描边、白圆贴左；选中 = 蓝色实心（描边与填充同色）、白圆贴右。
+   圆钮在轨道里垂直居中，且与左/右边框内缘保持同样的固定距离（1px），两端都不贴边。 */
+.set-toggle{display:inline-flex;align-items:center;gap:9px;background:none;border:0}
+.st-track{
+  position:relative;width:38px;height:18px;border-radius:9px;
+  background:transparent;
+  border:2px solid var(--sp-track-off-border);
+  transition:background 200ms cubic-bezier(.1,.9,.2,1),border-color 200ms cubic-bezier(.1,.9,.2,1);
+}
+.st-knob{
+  position:absolute;top:1px;left:1px;width:12px;height:12px;border-radius:50%;background:#fff;
+  transition:transform 200ms cubic-bezier(.1,.9,.2,1);
+}
+/* 开态：整条胶囊实心填蓝、边框与填充同色（等于看不出边框），圆钮滑到右侧，右侧仍留 1px */
+.set-toggle.on .st-track{background:var(--sp-track-on-bg);border-color:var(--sp-track-on-bg)}
+.set-toggle.on .st-knob{transform:translateX(20px)}
+.set-toggle:active .st-track{filter:brightness(.86)}
+.st-state{font-size:12.5px;color:var(--sp-dim);min-width:14px;
+  transition:color 200ms cubic-bezier(.1,.9,.2,1)}
+.set-toggle.on .st-state{color:var(--text)}
+
+/* 按钮：与下拉同高、同边框；只换底色，不缩放 */
+.set-btn{
+  height:30px;padding:0 12px;border:1px solid var(--sp-border);background:var(--sp-ctrl-bg);
+  color:var(--text);font-size:12.5px;transition:background 160ms linear,border-color 160ms linear;
+}
+.set-btn:hover{background:rgba(255,255,255,.12);border-color:var(--sp-border-hover)}
+.set-btn:active{background:rgba(255,255,255,.2)}
+html[data-theme="light"] .set-btn:hover{background:rgba(20,24,35,.08)}
+html[data-theme="light"] .set-btn:active{background:rgba(20,24,35,.14)}
+/* 置灰态（如浏览器预览里没有窗口能力的那颗按钮）：只降透明度，形状不动 */
+.set-btn:disabled{opacity:.42;cursor:default}
+.set-btn:disabled:hover{background:var(--sp-ctrl-bg);border-color:var(--sp-border)}
+html[data-theme="light"] .set-btn:disabled:hover{background:var(--sp-ctrl-bg);border-color:var(--sp-border)}
+
+/* 「窗口尺寸」：就是一个正常下拉（预置四档标准尺寸），外形完全走 .set-select，
+   所以这里只补两颗光标态，不再单独画图标（原「还原」描线图标随标题改名一起去掉了）。 */
+.sp-win-sel{cursor:pointer}
+.sp-win-sel:disabled{cursor:default}
+
+
+.set-menu{
+  position:fixed;z-index:80;max-height:260px;overflow:auto;
+  background:var(--sp-menu-bg);
+  backdrop-filter:blur(8px);   /* 只有展开的列表保留模糊：框收起时是纯色层，展开的列表做毛玻璃 */
+  border:1px solid var(--sp-sel-border);
+  box-shadow:none;padding:0;
+}
+.set-menu-item{
+  display:block;width:100%;padding:0 12px;height:31px;line-height:31px;text-align:left;
+  font-size:13px;color:var(--text);background:none;border:0;white-space:nowrap;
+  transition:background 120ms linear;
+}
+.set-menu-item:hover{background:rgba(255,255,255,.1)}
+.set-menu-item.is-current{color:#fff;background:var(--sp-menu-sel)}
+.set-menu-item.is-current:hover{background:var(--sp-menu-sel);filter:brightness(1.08)}
+html[data-theme="light"] .set-menu-item:hover{background:rgba(20,24,35,.08)}
+html[data-theme="light"] .set-menu-item.is-current{color:#fff;background:var(--sp-menu-sel)}
+
+/* 浮层的展开 / 收起：不是「啪」一下出现，而是从下拉框下沿往下铺开。
+   用 clip-path 从上沿往下揭开（不用 scaleY，免得文字被压扁），
+   进场 160ms、收回 120ms，收回播完才真正 hidden（时序在 settings.js 的 closeSetMenu 里）。 */
+.set-menu{transform-origin:50% 0}
+.set-menu:not(.hidden){animation:cm-setmenu-in 160ms cubic-bezier(.2,.75,.3,1) both}
+.set-menu.is-closing{animation:cm-setmenu-out 120ms cubic-bezier(.4,0,.7,.2) both}
+@keyframes cm-setmenu-in{
+  from{opacity:0;clip-path:inset(0 0 100% 0);transform:translateY(-3px)}
+  to{opacity:1;clip-path:inset(0 0 0 0);transform:none}
+}
+@keyframes cm-setmenu-out{
+  from{opacity:1;clip-path:inset(0 0 0 0);transform:none}
+  to{opacity:0;clip-path:inset(0 0 100% 0);transform:translateY(-3px)}
+}
+
+/* ------------------------------------------------------------ 快捷键页 */
+/* 左边功能名（固定一列宽）→ 键帽（点键帽即改键）。
+   动作有多颗键时第二行起只在键帽列续排，功能名留空以保持对齐。 */
+.sp-key-row{
+  display:flex;align-items:center;gap:10px;
+  padding:6px 0;font-size:12.5px;color:var(--text);
+}
+.sp-key-label{width:200px;flex:none;min-width:0}
+.sp-key-row .sp-keys-box{display:flex;align-items:center;gap:4px;flex:none;width:170px}
+.kbd{
+  display:inline-flex;align-items:center;justify-content:center;
+  min-width:26px;height:21px;padding:0 6px;
+  border:1px solid var(--sp-border);border-radius:3px;
+  font-size:11px;color:var(--text);background:var(--sp-ctrl-bg);
+}
+/* 键帽本身就是改键入口：悬停提亮，进入监听态换成亮边框 */
+.kbd.key-chip{cursor:pointer;min-width:44px;padding:0 9px;
+  transition:border-color 140ms linear,color 140ms linear,background 140ms linear}
+.kbd.key-chip:hover{border-color:var(--sp-border-hover);background:rgba(255,255,255,.10)}
+html[data-theme="light"] .kbd.key-chip:hover{background:rgba(20,24,35,.08)}
+.kbd.key-chip.is-empty{color:var(--sp-dim2);border-style:dashed}
+.kbd.key-chip.is-capturing{
+  border-color:var(--sp-border-hover);color:#fff;background:rgba(0,112,212,.55);
+  padding:0 12px;
+}
+html[data-theme="light"] .kbd.key-chip.is-capturing{color:#fff}
+.sp-keys-reset{margin-top:20px}
+.sp-note{
+  margin-top:20px;padding-top:16px;border-top:1px solid var(--sp-line);
+  font-size:11.5px;line-height:1.9;color:var(--sp-dim2);
+}
+/* 快捷键页页脚：一行一条操作，两行之间留 2px，不凑成一整段 */
+.sp-keys-note p{margin:0}
+.sp-keys-note p + p{margin-top:2px}
+
+/* --------------------------------------------------------------- 关于页 */
+
+.sp-about-name{font-size:26px;font-weight:400;letter-spacing:.2px;line-height:1.2;margin:2px 0 5px}
+.sp-about-ver{font-size:13px;color:var(--sp-dim);letter-spacing:.2px;margin:0 0 26px}
+.sp-about h3{
+  font-size:19px;font-weight:400;letter-spacing:.2px;color:var(--text);
+  margin:0;padding:15px 0 10px;border-top:1px solid var(--sp-line);
+}
+.sp-about .kv{display:flex;gap:10px;font-size:12.5px;line-height:1.8;color:var(--sp-dim);padding:3px 0}
+.sp-about .kv b{color:var(--text);font-weight:600}
+
+/* ------------------------------------------------ 智能重命名浮层（#rename-menu）
+   点「智能重命名」行尾那颗 ⚙ 打开，贴在齿轮正下方铺开。与下拉菜单同一套语言
+   （毛玻璃 + 1px 亮边 + clip-path 揭开 160ms / 收回 120ms），但它是「一块面板」而不是
+   「一串选项」，所以有头、有体、有页脚三段，并各自用 1px 细线分开。
+   高度上限 min(78vh, 640px)：上半「默认预设」只有一条开关，下半「JMComic 规则」
+   条目多、占掉面板绝大部分高度，超出就在 .rm-body 里滚动 —— 不压字号硬塞。 */
+#rename-menu{
+  position:fixed;z-index:80;
+  display:flex;flex-direction:column;
+  min-height:0;
+  max-height:min(80vh,700px);
+  background:var(--rm-bg);
+  backdrop-filter:blur(10px);
+  border:1px solid var(--sp-sel-border);
+  transform-origin:0 0;
+}
+#rename-menu:not(.hidden){animation:cm-setmenu-in 160ms cubic-bezier(.2,.75,.3,1) both}
+#rename-menu.is-closing{animation:cm-setmenu-out 120ms cubic-bezier(.4,0,.7,.2) both}
+
+/* 头：只留标题本身 —— 口径交给页脚那一句，这里不再重复一遍 */
+.rm-head{position:relative;flex:none;padding:12px 38px 12px 15px;border-bottom:1px solid var(--rm-line)}
+.rm-title{font-size:14px;font-weight:600;line-height:1.3;color:var(--text)}
+.rm-close{
+  position:absolute;top:10px;right:10px;width:20px;height:20px;
+  display:flex;align-items:center;justify-content:center;
+  background:none;border:0;color:var(--sp-dim2);
+  transition:color 140ms linear;
+}
+.rm-close svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round}
+.rm-close:hover{color:var(--text)}
+html[data-theme="light"] .rm-close{color:rgba(28,32,41,.55)}
+html[data-theme="light"] .rm-close:hover{color:var(--text)}
+
+/* 体：两段内容都在这里滚 */
+.rm-body{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding:0 15px 2px}
+.rm-body::-webkit-scrollbar{width:6px}
+.rm-body::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:3px}
+html[data-theme="light"] .rm-body::-webkit-scrollbar-thumb{background:rgba(20,24,35,.16)}
+
+/* 分区头：小一号灰字，右端那颗开关；标题与「默认预设」那一行同格式（13px、正文色） */
+.rm-group-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 0 7px}
+.rm-group-title{font-size:13px;line-height:1.4;color:var(--text)}
+.rm-group-right{display:flex;align-items:center;gap:11px;flex:none}
+
+/* 分区折叠：开关关掉后只留标题行，其余整段收起来。
+   高度用 grid 行 1fr→0fr 真的收掉（否则面板高度不会动），再叠上 clip-path 从上沿往下抹、
+   轻微位移与淡出 —— 手感和「主题」那条下拉菜单同源：展开 160ms、收起 120ms。
+   面板本身是 flex 列、高度 auto，所以这段一收，整个浮层跟着变矮、底部向上缩。 */
+.rm-fold{display:grid;grid-template-rows:1fr;
+  transition:grid-template-rows 160ms cubic-bezier(.2,.75,.3,1)}
+.rm-fold-in{
+  min-height:0;overflow:hidden;
+  opacity:1;clip-path:inset(0 0 0 0);transform:none;
+  transition:opacity 160ms cubic-bezier(.2,.75,.3,1),
+             clip-path 160ms cubic-bezier(.2,.75,.3,1),
+             transform 160ms cubic-bezier(.2,.75,.3,1);
+}
+.rm-fold.is-collapsed{
+  grid-template-rows:0fr;
+  transition:grid-template-rows 120ms cubic-bezier(.4,0,.7,.2);
+}
+.rm-fold.is-collapsed .rm-fold-in{
+  opacity:0;clip-path:inset(0 0 100% 0);transform:translateY(-3px);
+  transition-duration:120ms;
+  transition-timing-function:cubic-bezier(.4,0,.7,.2);
+}
+
+/* 默认预设：四个字是这一项的名字，按正文格式排（13px 正文色）；
+   开关挪到这一行最右端，和下面「JMComic 规则」那颗开关右缘对齐（两行都右对齐到内容右缘） */
+.rm-preset-line{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px}
+.rm-preset-label{font-size:13px;line-height:1.4;color:var(--text)}
+.rm-row-desc{margin:6px 0 0;font-size:11.5px;line-height:1.55;color:var(--sp-dim2)}
+
+/* 改名示例：不再垫底色块，两行「原名 → 结果」左边一句「示例：」并垂直居中；
+   两行的箭头落在同一条竖线上（.rm-eg-rows 用三列 grid） */
+.rm-eg{display:flex;align-items:center;gap:10px;margin:9px 0 2px;font-size:11.5px;line-height:1.45}
+.rm-eg-label{flex:none;color:var(--sp-dim2)}
+.rm-eg-rows{
+  flex:1 1 auto;min-width:0;
+  display:grid;grid-template-columns:auto auto 1fr;
+  column-gap:7px;row-gap:3px;align-items:baseline;
+}
+.rm-eg i{font-style:normal;color:var(--sp-dim2);white-space:nowrap}
+.rm-eg-arrow{color:var(--sp-dim2)}
+.rm-eg b{font-weight:400;color:var(--sp-dim)}   /* 结果只比原名亮半档，整块留在说明层级里 */
+
+/* JMComic 规则：每条是一根可上下拖动排序的条 —— 透明白框（只描 1px 边，不填底），
+   条与条之间留 7px 呼吸；右端圆形斜杠是唯一的操作入口：按一下就把这条停用并沉到列表末尾，
+   再按一下恢复启用（留在原位）。停用的条文字压暗、框线变淡。
+   拖动时整条浮起、只跟着鼠标的垂直位移走（不加过渡，否则会滞后），落点用一条蓝线标出。 */
+.rm-list{margin-top:2px;border-top:1px solid var(--rm-line)}
+.rm-check{
+  display:flex;align-items:center;gap:9px;width:100%;
+  margin:7px 0;padding:8px 9px;
+  background:transparent;
+  border:1px solid var(--rm-bar-line);
+  cursor:grab;
+  user-select:none;
+  transition:border-color 140ms linear,background 120ms linear,
+             transform 170ms cubic-bezier(.22,.61,.36,1);
+}
+.rm-check:hover{background:var(--rm-row-hover)}
+.rm-check.rm-dragging{
+  position:relative;z-index:3;cursor:grabbing;
+  background:var(--rm-bar-float);
+  box-shadow:0 8px 22px rgba(0,0,0,.5);
+  transition:none;
+}
+.rm-check.drag-over-top{box-shadow:inset 0 2px 0 var(--sp-blue)}
+.rm-check.drag-over-bottom{box-shadow:inset 0 -2px 0 var(--sp-blue)}
+.rm-check-txt{flex:1 1 auto;min-width:0}
+.rm-check-name{display:block;font-size:13px;line-height:1.4;color:var(--text)}
+
+/* 停用态：框线更淡、名称压到灰；斜杠本身不表态（它一直是灰的，只在按下的瞬间亮一下） */
+.rm-check.is-off{border-color:var(--rm-bar-line-off)}
+.rm-check.is-off .rm-check-name{color:var(--sp-dim)}
+
+/* 右端「禁止」符号：圆 + 一条斜杠，纯 SVG 描边画出来（不用字符，避免字体里变成小方块）。
+   亮度三档：常态 30% 灰 → 悬停半亮（点击时的 50%，即 .65）→ 按住的那一下全亮。
+   button 自带 padding 会把里面的 svg 挤扁，所以 padding 必须归零。 */
+.rm-ban{
+  flex:none;align-self:center;width:22px;height:22px;padding:0;
+  display:flex;align-items:center;justify-content:center;
+  background:none;border:0;color:var(--sp-dim);
+  opacity:.3;
+  transition:color 150ms ease,opacity 150ms ease;
+}
+.rm-ban:hover{opacity:.65}
+.rm-ban svg{flex:none;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
+.rm-ban.is-press{color:var(--text);opacity:1;transition:none}   /* 按下立刻亮，抬手再渐隐回灰 */
+
+/* 拖动一根已停用的条：框线临时回到正常亮度、名称也提回正文色，
+   让「这条正在跟着鼠标走」看得见，松手后自己又回到压暗的停用态 */
+.rm-check.is-off.rm-dragging{border-color:var(--rm-bar-line)}
+.rm-check.is-off.rm-dragging .rm-check-name{color:var(--text)}
+
+/* 总开关关掉：整块规则不生效，条一律压暗且不接受操作（拖动、斜杠都停） */
+.rm-list.is-all-off .rm-check{opacity:.55;pointer-events:none;cursor:default}
+
+/* 页脚：只有右端「恢复默认」（与设置页按钮同款 .set-btn） */
+.rm-foot{
+  flex:none;display:flex;align-items:center;justify-content:flex-end;gap:12px;
+  padding:9px 15px 11px;border-top:1px solid var(--rm-line);
+}

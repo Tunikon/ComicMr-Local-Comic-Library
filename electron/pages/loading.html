@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ComicMr</title>
+<style>
+  html,body{height:100%;margin:0;background:#14171d;color:#eceef2;
+    font:14px/1.7 "Microsoft YaHei UI","Segoe UI",sans-serif;
+    user-select:none;-webkit-user-select:none}
+  html{overflow:hidden}
+  /* 徽章图：黑底圆角方块 + 金色蝶翼书卷（透明画布 512×512，方块本体 512×493）。
+     源图外沿那圈 alpha 很低的灰晕按 alpha>=128 裁掉，深色开屏上不会出现灰边。
+     显示尺寸 270px 宽 —— 和上一版红徽章（310×444 显示成 310×269）的**高度**对齐，
+     所以「徽章 → ComicMr → 进度线」这三段的间距和以前一模一样。 */
+  .box{position:absolute;inset:0;display:flex;align-items:center;
+    justify-content:center;text-align:center;
+    /* 开屏是「黑场渐亮」：窗口本身不透明、上屏就是这块暗底，所以这一下不会透出桌面，
+       也不会闪白；徽章 / 字标 / 进度线由下面这条 transition 从黑里浮出来（合成器上跑，
+       跟窗口层的分层淡入比更稳、更快）。
+       壳上屏后会给 body 加 .ready 触发这段淡入。 */
+    opacity:0;transition:opacity .14s cubic-bezier(.22,.61,.36,1),
+      transform .18s cubic-bezier(.22,.61,.36,1)}
+  body.ready .box{opacity:1;transform:none}
+  /* 换文档前壳会给 body 加 .fade（main.js 的 fadeSplash）：徽章 / 字标 / 进度线
+     自己先沉进黑里，换文档就发生在全黑的那一帧，屏幕上不会有「亮 → 黑 → 又亮」 */
+  body.fade .box{opacity:0;transform:translateY(-6px)}
+  .logo{display:block;width:270px;height:auto;margin:0 auto;-webkit-user-drag:none}
+  .name{font-size:27px;letter-spacing:.24em;color:#e9ebef;margin:26px 0 34px}
+  .bar{width:250px;height:2px;margin:0 auto;background:rgba(255,255,255,.12);
+    overflow:hidden}
+  .bar i{display:block;width:40%;height:100%;background:#e23a41;
+    animation:go 1.5s cubic-bezier(.45,.05,.55,.95) infinite}
+  @keyframes go{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+</style>
+<div class="box">
+  <div>
+    <img class="logo" src="loading-logo.png" alt="">
+    <div class="name">ComicMr</div>
+    <div class="bar"><i></i></div>
+  </div>
+</div>
+

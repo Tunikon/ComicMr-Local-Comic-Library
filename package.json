@@ -1,0 +1,104 @@
+{
+  "name": "comicmr",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ComicMr desktop shell",
+  "author": "ComicMr",
+  "license": "UNLICENSED",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "pack:dir": "node electron/tools/stash-dist.js && electron-builder --win dir && node electron/tools/patch-icon.js",
+    "pack:portable": "node electron/tools/stash-dist.js && electron-builder --win portable && node electron/tools/patch-icon.js"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
+    "rcedit": "^5.0.1"
+  },
+  "build": {
+    "appId": "com.comicmr.app",
+    "productName": "ComicMr",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "electron/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "runtime/python",
+        "to": "backend/python",
+        "filter": [
+          "**/*",
+          "!Lib/site-packages/pip/**",
+          "!Lib/site-packages/pip-*.dist-info/**",
+          "!Lib/site-packages/setuptools/**",
+          "!Lib/site-packages/setuptools-*.dist-info/**",
+          "!Lib/site-packages/packaging/**",
+          "!Lib/site-packages/packaging-*.dist-info/**",
+          "!Lib/site-packages/_distutils_hack/**",
+          "!Lib/site-packages/distutils-precedence.pth",
+          "!Lib/ensurepip/**",
+          "!Lib/idlelib/**",
+          "!Lib/pydoc_data/**",
+          "!Lib/tkinter/**",
+          "!tcl/**",
+          "!DLLs/_tkinter.pyd",
+          "!DLLs/tcl86t.dll",
+          "!DLLs/tk86t.dll",
+          "!include/**",
+          "!Scripts/**"
+        ]
+      },
+      {
+        "from": "comicmr",
+        "to": "backend/comicmr"
+      },
+      {
+        "from": "web",
+        "to": "backend/web"
+      },
+      {
+        "from": "config.py",
+        "to": "backend/config.py"
+      },
+      {
+        "from": "start_server.py",
+        "to": "backend/start_server.py"
+      },
+      {
+        "from": "data",
+        "to": "backend/data",
+        "filter": [
+          "**/*.json",
+          "!epub_cache.json",
+          "!tree_ids.json",
+          "!gc.json",
+          "!page_info.json",
+          "!crop.json",
+          "!tree_stamp.json",
+          "!progress.json"
+        ]
+      },
+      {
+        "from": "assets",
+        "to": "assets",
+        "filter": [
+          "app_icon.ico",
+          "app_icon.png"
+        ]
+      }
+    ],
+    "forceCodeSigning": false,
+    "win": {
+      "icon": "assets/app_icon.ico",
+      "target": [
+        "dir"
+      ],
+      "signAndEditExecutable": false
+    }
+  }
+}

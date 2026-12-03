@@ -1,0 +1,29 @@
+# 本机产物：缓存、运行时、用户数据、日志
+store/
+data/
+runtime/
+logs/
+*.log
+*.tmp
+
+# 打包产物（Electron 壳，npm run pack:dir 生成，不入库）
+dist/
+node_modules/
+*.spec.bak
+
+# 旧产物归档（stash-dist.js 打包前把上一个 dist 改名到这里，最多留 3 个，不入库）
+_trash/
+
+# 重构前的源码快照（zip，留档用，不入库）
+_backup/
+
+# Python
+__pycache__/
+*.pyc
+
+# 编辑器
+.vscode/
+.idea/
+
+# 临时目录
+.tmp/

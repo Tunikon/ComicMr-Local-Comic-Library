@@ -1,0 +1,9 @@
+# ComicMr 后端依赖（runtime\python 里已装好同版本）
+#
+# Python 侧只用到标准库 + Pillow：桌面窗口已交给 Electron 壳，不再需要 pywebview / pythonnet。
+#
+# 重建运行时的 Python 环境：
+#   runtime\python\python.exe -m pip install --break-system-packages Pillow==13.0.0
+#
+# 外壳依赖在 package.json 里，npm install 即可；打包用 npm run pack:dir。
+Pillow==13.0.0

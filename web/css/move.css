@@ -1,0 +1,199 @@
+/* move.css —— 多选「移动到」的文件夹选择面板。
+
+   面板放在 body 级（见 index.html 的说明），所以这里自己负责遮罩、居中、层级：
+     .move-pop        80（高于左栏 62 / 阅读器 60，低于 toast 90）
+   外观基调仍是 app 的深色材质（--surface2 + 细白描边 + 大投影），
+   但这是个模态面板，所以给了 10px 圆角、行整行圆角高亮、细滚动条，
+   与书架上的直角卡片区分开。 */
+
+/* 横栏那颗「移动到」：只在多选态出现。多选态里排序 / 筛选 / 全屏已收起
+   （toolbar.css 的 body.select-mode 段），它就落在它们空出来的位置上。 */
+#ct-move{display:none}
+body.select-mode #ct-move{display:inline-flex}
+
+/* ---------------------------------------------------------------- 遮罩 */
+.move-pop{
+  position:fixed;inset:0;z-index:80;
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(8,10,14,.58);
+  animation:move-fade 140ms ease-out;
+}
+.move-pop.hidden{display:none}
+@keyframes move-fade{from{opacity:0}to{opacity:1}}
+
+/* ---------------------------------------------------------------- 面板 */
+.move-pop-box{
+  /* 高度写死：搜完可能只剩一两行，若按内容自适应，面板会随着敲字不断伸缩（很容易点错按钮）。 */
+  width:min(460px,90vw);height:min(540px,82vh);
+  display:flex;flex-direction:column;
+  background:linear-gradient(180deg,#242936 0%,#1e222c 100%);
+  color:var(--text);
+  border:1px solid rgba(255,255,255,.11);
+  border-radius:10px;
+  box-shadow:0 24px 64px rgba(0,0,0,.62), 0 1px 0 rgba(255,255,255,.06) inset;
+  overflow:hidden;
+  animation:move-pop-in 150ms cubic-bezier(.2,.7,.3,1);
+}
+@keyframes move-pop-in{from{opacity:0;transform:translateY(6px) scale(.985)}to{opacity:1;transform:none}}
+html[data-theme="light"] .move-pop-box{
+  background:linear-gradient(180deg,#fbfcfe 0%,#f3f5f9 100%);
+  border-color:rgba(20,24,35,.14);
+  box-shadow:0 24px 60px rgba(24,32,52,.22);
+}
+
+/* 头：标题 + 「已选 N 项」小胶囊 + 关闭 */
+.move-pop-head{
+  display:flex;align-items:center;gap:9px;flex:none;
+  height:50px;padding:0 10px 0 18px;
+  border-bottom:1px solid rgba(255,255,255,.07);
+}
+html[data-theme="light"] .move-pop-head{border-bottom-color:rgba(20,24,35,.09)}
+.move-pop-title{font-size:15px;font-weight:600;letter-spacing:.3px}
+.move-pop-sub{
+  font-size:11.5px;color:#c7d0e2;
+  background:rgba(255,255,255,.08);border-radius:4px;
+  padding:2px 7px;line-height:1.5;margin-right:auto;
+  font-variant-numeric:tabular-nums;
+}
+html[data-theme="light"] .move-pop-sub{color:#42506a;background:rgba(20,24,35,.07)}
+.move-pop-x{
+  width:28px;height:28px;flex:none;padding:0;
+  background:transparent;border:0;border-radius:6px;color:var(--muted);
+  font-size:13px;line-height:28px;cursor:pointer;
+}
+.move-pop-x:hover{color:var(--text);background:rgba(255,255,255,.09)}
+html[data-theme="light"] .move-pop-x:hover{background:rgba(20,24,35,.07)}
+
+/* 搜索框 */
+.move-pop-find{
+  flex:none;display:flex;align-items:center;gap:8px;
+  margin:12px 16px 8px;padding:0 11px;height:34px;
+  background:rgba(255,255,255,.05);
+  border:1px solid rgba(255,255,255,.09);
+  border-radius:8px;
+  transition:border-color 120ms linear, background 120ms linear;
+}
+.move-pop-find:focus-within{border-color:rgba(93,140,235,.62);background:rgba(255,255,255,.08)}
+html[data-theme="light"] .move-pop-find{background:#fff;border-color:rgba(20,24,35,.14)}
+html[data-theme="light"] .move-pop-find:focus-within{border-color:rgba(38,92,178,.5)}
+.move-pop-find svg{width:15px;height:15px;flex:none;fill:none;stroke:var(--muted);
+  stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.move-pop-find input{
+  flex:1 1 auto;min-width:0;height:100%;
+  background:transparent;border:0;outline:none;color:var(--text);
+  font-size:12.5px;
+}
+.move-pop-find input::placeholder{color:var(--muted)}
+
+/* 列表 */
+.move-pop-list{
+  flex:1 1 auto;min-height:0;overflow-y:auto;
+  padding:2px 8px 8px;
+  scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent;
+}
+.move-pop-list::-webkit-scrollbar{width:10px}
+.move-pop-list::-webkit-scrollbar-track{background:transparent}
+.move-pop-list::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:5px;border:2px solid transparent;background-clip:padding-box}
+.move-pop-list::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.24);background-clip:padding-box}
+html[data-theme="light"] .move-pop-list::-webkit-scrollbar-thumb{background:rgba(20,24,35,.18);background-clip:padding-box}
+
+/* 一行：可展开箭头 + 文件夹图标 + 名字 + 右侧（本数 / 路径 / 禁用原因）
+   缩进由 JS 写进 padding-left（每层 16px）；整行圆角高亮。 */
+.move-row{
+  position:relative;
+  display:flex;align-items:center;gap:6px;width:100%;height:32px;
+  padding:0 10px;margin:1px 0;flex:none;
+  background:transparent;border:0;border-radius:6px;color:var(--text);
+  font-size:12.5px;text-align:left;cursor:pointer;
+  white-space:nowrap;overflow:hidden;
+}
+/* 层级引导线：每一层祖先在自己那一列的图标中线上拉一条细竖线（只画到父级为止），
+   收起/展开时树形关系一眼能看出来，不靠纯缩进硬猜。 */
+.move-row::before{
+  content:'';position:absolute;left:19px;top:0;bottom:0;
+  width:calc(var(--lvl,0) * 16px);
+  background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.09) 0 1px,transparent 1px 16px);
+  pointer-events:none;
+}
+html[data-theme="light"] .move-row::before{
+  background-image:repeating-linear-gradient(90deg,rgba(20,24,35,.12) 0 1px,transparent 1px 16px);
+}
+.move-row:hover{background:rgba(255,255,255,.055)}
+.move-row.is-hover-key{background:rgba(255,255,255,.055)}
+html[data-theme="light"] .move-row:hover,
+html[data-theme="light"] .move-row.is-hover-key{background:rgba(20,24,35,.05)}
+.move-row.is-sel{
+  background:linear-gradient(90deg,rgba(70,124,232,.30) 0%,rgba(70,124,232,.12) 100%);
+  box-shadow:inset 2px 0 0 #4a7fe8;
+  color:#e9f1ff;
+}
+html[data-theme="light"] .move-row.is-sel{
+  background:linear-gradient(90deg,rgba(38,92,178,.16) 0%,rgba(38,92,178,.05) 100%);
+  box-shadow:inset 2px 0 0 #265cb2;color:#12305d;
+}
+.move-row.is-disabled{opacity:.42;cursor:default}
+.move-row.is-disabled:hover{background:transparent}
+.move-row.is-open .move-twist svg{transform:rotate(90deg)}
+.move-row.is-open .move-row-ico{opacity:1}
+
+/* 展开箭头（无子项时留同位占位，保证各层名字对齐） */
+.move-twist{
+  width:14px;height:14px;flex:none;display:inline-flex;align-items:center;justify-content:center;
+  border-radius:4px;
+}
+.move-twist svg{width:10px;height:10px;fill:none;stroke:#98a2b7;stroke-width:1.6;
+  stroke-linecap:round;stroke-linejoin:round;transition:transform 120ms ease-out}
+.move-row:hover .move-twist svg{stroke:#c6d0e4}
+.move-twist.is-leaf{pointer-events:none}
+
+.move-row-ico{display:inline-flex;flex:none;opacity:.72}
+.move-row-ico svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.4;
+  stroke-linecap:round;stroke-linejoin:round}
+.move-row.is-sel .move-row-ico{opacity:1}
+.move-row-name{overflow:hidden;text-overflow:ellipsis}
+.move-row-count{
+  font-size:11px;color:var(--muted);margin-left:auto;padding-left:10px;
+  font-variant-numeric:tabular-nums;
+}
+/* 树上看不见的空文件夹：标一个淡标签，解释它为什么在书架里找不到 */
+.move-row-empty{
+  font-size:11px;color:var(--muted);margin-left:auto;padding-left:10px;opacity:.8;
+}
+/* 搜索态：祖先行压暗当「路径背景」，命中行正常亮度；
+   命中的那段字标蓝加粗，一眼看出撞的是哪几个字。 */
+.move-row.is-context{color:#8b94a6}
+.move-row.is-context .move-row-ico{opacity:.42}
+.move-row.is-context .move-row-reason{opacity:.7}
+html[data-theme="light"] .move-row.is-context{color:#7a8496}
+.move-hit{color:#7ba5ff;font-weight:600}
+html[data-theme="light"] .move-hit{color:#1f56b0}
+.move-row-reason{
+  font-size:10.5px;color:#98a2b7;margin-left:auto;padding:1px 6px;
+  background:rgba(255,255,255,.06);border-radius:4px;
+}
+html[data-theme="light"] .move-row-reason{color:#5a6478;background:rgba(20,24,35,.06)}
+.move-row-none{padding:26px 12px;font-size:12.5px;color:var(--muted);text-align:center}
+
+/* 底栏：提示 + 取消 / 移动 */
+.move-pop-foot{
+  display:flex;align-items:center;gap:9px;flex:none;
+  padding:11px 14px;
+  border-top:1px solid rgba(255,255,255,.07);
+  background:rgba(0,0,0,.14);
+}
+html[data-theme="light"] .move-pop-foot{border-top-color:rgba(20,24,35,.09);background:rgba(20,24,35,.02)}
+.move-pop-hint{flex:1 1 auto;min-width:0;font-size:11.5px;color:var(--muted);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.move-pop-btn{
+  height:30px;padding:0 14px;flex:none;
+  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);
+  border-radius:6px;color:var(--text);font-size:12.5px;cursor:pointer;
+  transition:background 120ms linear,border-color 120ms linear;
+}
+.move-pop-btn:hover{background:rgba(255,255,255,.11)}
+html[data-theme="light"] .move-pop-btn{background:#fff;border-color:rgba(20,24,35,.16)}
+html[data-theme="light"] .move-pop-btn:hover{background:#f5f7fb}
+.move-pop-btn.primary{background:#3d74dd;border-color:#3d74dd;color:#fff}
+.move-pop-btn.primary:hover{background:#4a80ea;border-color:#4a80ea}
+.move-pop-btn:disabled{opacity:.42;cursor:default;background:rgba(255,255,255,.04);
+  color:var(--muted);border-color:rgba(255,255,255,.12)}

@@ -1,0 +1,44 @@
+/* tilt.css —— 长按封面四角的整卡倾斜 + 禁止把图片拖出来。
+   悬停本身没有任何动效（见 card.css）；只有长按达到阈值后，
+   .card 整体（书脊 + 封面 + 标题 + 灰框）才朝被按住的角落做 3D 透视倾斜
+   （一角抬离屏幕平面，不是平面内旋转），松手回正。
+   拖拽拦截是纯前端能力：draggable=false + -webkit-user-drag:none +
+   JS 阻止 dragstart，三处配合即可，不需要打包成 exe。 */
+
+:root{
+  --tilt-a:9deg;        /* 由 tilt.js 按 config.py 的 TILT_ANGLE_DEG 写入 */
+  --tilt-speed:130ms;   /* 只在倾斜出现 / 回正时生效，悬停不触发 */
+}
+
+/* ---------------------------------------------------------------- 禁拖拽 / 禁选中 */
+.card,.card *{
+  -webkit-user-select:none;user-select:none;
+  -webkit-touch-callout:none;
+}
+.card img{
+  -webkit-user-drag:none;user-drag:none;
+  pointer-events:none;   /* 让拖拽与点击的命中目标落到卡片上，长按判定不受图片影响 */
+}
+
+/* ---------------------------------------------------------------- 整卡倾斜
+   transform 只加在 .card 上，所以标题、封面、书脊、灰框一起动。
+   这里**只有垂直于屏幕平面的 3D 透视倾斜**：被按住的那一角抬离 / 压离平面，
+   没有任何平面内的 2D rotate（卡片不会在屏幕上打转）。
+   X 轴区分上 / 下，Y 轴区分左 / 右；perspective 越小纵深越明显。 */
+.card{transform-origin:50% 50%;transition:transform var(--tilt-speed) ease-out}
+.card.tilt-nw,.card.tilt-ne,.card.tilt-sw,.card.tilt-se{z-index:12}
+
+.card.tilt-nw{
+  transform:perspective(700px) rotateX(var(--tilt-a)) rotateY(calc(var(--tilt-a) * -1));
+}
+.card.tilt-ne{
+  transform:perspective(700px) rotateX(var(--tilt-a)) rotateY(var(--tilt-a));
+}
+.card.tilt-sw{
+  transform:perspective(700px) rotateX(calc(var(--tilt-a) * -1)) rotateY(calc(var(--tilt-a) * -1));
+}
+.card.tilt-se{
+  transform:perspective(700px) rotateX(calc(var(--tilt-a) * -1)) rotateY(var(--tilt-a));
+}
+
+@media(prefers-reduced-motion:reduce){.card{transition:none}}

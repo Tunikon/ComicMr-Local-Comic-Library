@@ -1,0 +1,243 @@
+
+
+:root{
+  --nav-size:48px;             
+  --nav-open-w:288px;          /* 展开后菜单宽度（只为显示名字） */
+  --nav-ico-size:18px;         /* ☰ 图标字号，按 48px 方块等比还原 */
+  --nav-item-ico-size:16px;    /* 功能按钮图标字号 */
+  --sidebar-bg:#14171d;        /* 实心深色面板，不模糊后面的书架 */
+  --sidebar-text:#d9dde6;
+  --sidebar-brand:#c62b32;     /* ☰ 的品牌红 */
+  --sidebar-brand-text:#fff;
+  --nav-active:#8f2227;        
+  --nav-active-hover:#c62b32;  /* 选中后鼠标仍停在按钮上：红底提亮到品牌红那一档（比选中红亮一截） */
+  --nav-hover:#404040;         
+  --nav-press:#606060;         
+}
+html[data-theme="light"]{
+  --sidebar-bg:#f9f9f9;
+  --sidebar-text:#242a35;
+  /* 选中红在两个主题下保持一致，都是明显弱于 ☰ 的淡红 */
+}
+
+/* ---------------------------------------------------------------- 左右骨架
+   侧栏是【常驻】的：书架、阅读器、设置 / 规则面板之上都存在这一列，
+   所以 z-index 必须高于阅读器（60），又低于遮罩 / 抽屉 / toast（65 起）。
+   侧栏 fixed 不占位，主区靠 margin-left 让出 --nav-size；这个 margin 永远不变，
+   所以展开菜单只是盖在书架上，不会把内容往右推。页面仍由 body 滚动。 */
+.app{display:flex;min-height:100vh;align-items:stretch}
+/* 多选态的页面压暗层（.select-veil，显隐跟 body.select-mode 走，由 js/select-mode.js 加去）：
+   书卡区整体盖 50% 黑，被选中的卡片则会抬到它上面（card.css 的 .card.is-selected 给 z-index 31），
+   于是「没选的压暗、选中的保持原亮度」，序号角标也浮在上面；遮罩不吃指针，点击照常落到卡片。
+   只盖书卡区：右边从 48px 左栏起、上边从 48px 横栏起，顶栏与左栏保持原亮度（多选按钮仍看得清）。
+   **同一个遮罩也给「搜索定位」复用**：点过搜索结果之后只有那一张卡抬在上面（.card.is-hit-focus），
+   其余卡照这套 50% 黑压暗 —— 由 body.hit-focus 点亮（见 js/shelf.js 的 CM.focusSearchHit）。
+   **DOM 位置**：这个 div 必须放在 #shelf-wrap 里面（见 index.html）—— #main 与 .wrap 都带 z-index:1
+   自成层叠上下文，挂在它们外面就永远压在所有卡片之上、选中的卡抬不上去。 */
+.select-veil{
+  position:fixed;z-index:30;
+  left:var(--nav-size);right:0;top:var(--toolbar-h);bottom:0;
+  background:rgba(0,0,0,.5);
+  opacity:0;pointer-events:none;
+  transition:opacity 140ms linear;
+}
+body.select-mode .select-veil{opacity:1}
+/* 定位态（点搜索结果跳层）不走 140ms 淡入：这段跳转带整页进出动画，淡入会落在动画中段，
+   于是新页面先整片亮着、再慢慢压暗 —— 看到的就是「亮一下、然后才变黑」。这里直接切，
+   配合 js/shelf.js 的 hitFx（那段换页只用 opacity、不加 transform），遮罩位置始终准确。 */
+body.hit-focus .select-veil{opacity:1;transition:none}
+/* 整页滑动动画期间（#main 上挂着 fx-fwd-* / fx-back-*）：祖先一有 transform，fixed 的包含块就从
+   视口变成 #main 的 padding box，left/top 也跟着换算法 —— 遮罩会被多推一个左栏宽度、跟着页面漂，
+   内容区左边/上边就露出亮带（「跳层时两侧先亮」「返回时两侧闪白」都是它）。
+   这里在动画期间把锚点改成 #main 的坐标（它的 padding box 从 x=--nav-size、y=0 起，所以
+   left 归 0、top 仍是横栏高）。动画端点 transform 是 identity，两种算法算出来的 rect 完全一样，
+   所以切换这一下不会跳；动画中遮罩与页面严丝合缝地一起滑，任何一边都不会露亮边。 */
+#main:is(.fx-fwd-out,.fx-fwd-in,.fx-back-out,.fx-back-in) .select-veil{
+  left:0;top:var(--toolbar-h);
+}
+/* 扫选（多选态里按住左键拖过一片）**不画选择框**：用户不要那圈矩形，嫌拖的时候影响观感，
+   反馈只靠被扫中的卡片自己亮起来 + 右上角序号（见 js/select-mode.js 的 sweepFrame）。
+   这里只剩一条「扫选期间网格里不起文字选区」：否则拖过标题那几行会顺手把书名刷蓝
+   （输入框不在 #grid 里，顶栏搜索框照样可以选字） */
+body.is-sweeping #grid{user-select:none}
+.sidebar{
+  position:fixed;left:0;top:0;bottom:0;z-index:62;
+  width:var(--nav-size);display:flex;flex-direction:column;
+  background:var(--sidebar-bg);
+  /* 字体跟随全局默认（系统 UI 字体），不单独指定字形。 */
+  font-family:inherit;
+  
+  overflow:hidden;             /* 收起时把按钮名字裁掉（宽度收到 48px，名字在栏外） */
+  /* 阅读态下整条栏只做淡入淡出（不位移），书架态从不改变透明度，写了也不影响 */
+  transition:opacity var(--reader-hide-speed,.24s) ease;
+}
+.main{
+  flex:1;min-width:0;position:relative;z-index:1;
+  margin-left:var(--nav-size);
+  /* 纵向 flex：顶栏固定在上，下面的页面容器自己滚（滚动条因此从顶栏下方开始，
+     不再占整个窗口外层）。 */
+  display:flex;flex-direction:column;
+  height:100vh;overflow:hidden;
+}
+/* 展开：只有侧栏自己变宽以容纳文字；主区 margin 不动 → 覆盖式浮层 */
+body.nav-open .sidebar{width:var(--nav-open-w);z-index:55}
+
+/* ---------------------------------------------------------------- ☰ 品牌方块
+   父容器固定 --nav-size 的正方形、子按钮 100%，所以无论展开与否 ☰ 始终是正方形。
+   整块红色都是点击热区（事件绑在 #sidebar-brand，见 layout.js）。 */
+.sidebar-brand{
+  width:var(--nav-size);height:var(--nav-size);flex:none;
+  display:flex;align-items:center;justify-content:center;
+  padding:0;overflow:hidden;
+  background:var(--sidebar-brand);color:var(--sidebar-brand-text);
+  user-select:none;
+  transition:background 120ms linear;
+}
+/* ☰ 没有选中态：父块底色恒为品牌红；悬停灰 / 按下白 / 松手立刻回落这三步
+   都画在里面的 .nav-toggle 上（颜色瞬时切换，不跟着红底渐变，见 motion.css）。 */
+.nav-toggle{
+  width:100%;height:100%;flex:none;
+  display:flex;align-items:center;justify-content:center;
+  padding:0;margin:0;
+  background:transparent;border:0;border-radius:0;
+  color:inherit;
+}
+.nav-toggle .nav-ico{font-size:var(--nav-ico-size);line-height:1.25}
+
+
+.sidebar-scroll{
+  flex:1;display:flex;flex-direction:column;padding:0;
+  /* 这一列是定长 48px 的图标网格，绝不能出现滚动条：一旦冒出 15px 竖向滚动条，
+     每格宽度被压成 33px、图标跟着左移偏出中线（实测 cw=33 / ow=48）。
+     所以允许在极矮窗口下滚动，但把滚动条本身画成 0 宽。 */
+  overflow-y:auto;overflow-x:hidden;
+  scrollbar-width:none;-ms-overflow-style:none;
+}
+.sidebar-scroll::-webkit-scrollbar{width:0;height:0}
+.sidebar-spacer{flex:1;min-height:0}
+.nav-item{
+  width:100%;height:var(--nav-size);flex:none;
+  display:flex;align-items:center;justify-content:center;
+  padding:0;margin:0;
+  background:transparent;border:0;border-radius:0;
+  color:var(--sidebar-text);font-size:13px;text-align:left;white-space:nowrap;
+  transition:background 120ms linear, color 90ms linear;
+}
+.nav-item .nav-ico{
+  width:var(--nav-size);height:var(--nav-size);flex:none;
+  display:flex;align-items:center;justify-content:center;
+  position:relative;                       /* 刷新点阵要贴着图标下方绝对定位 */
+  font-size:var(--nav-item-ico-size);line-height:1.25;
+}
+/* 刷新中：书架首页图标淡出，原位换成一个「↻」圆弧箭头（lucide rotate-cw 的画法），原地 1.1s 一圈匀速自转。
+   为什么用「同规格图标」而不是自绘形状：箭头是 24 网格描线、`currentColor`、圆头圆角，
+   显示 16px 时 `stroke-width:2.3` 换算成 1.53px —— 和左栏图标（22px 显示、1.4px 描边、实际 1.54px）
+   是同一档线宽、同一个白，不会再有「和旁边图标不是一种质感」的问题。（自绘渐细弧带试过：细端被抗锯齿摊成灰，
+   加上整圈淡轨道，看着就是「杂色、不够实」。）
+   纯 CSS 动画，不占主线程；颜色走 currentColor，四态配色与阅读态压暗自动沿用。 */
+.nav-item .nav-ico svg,
+.nav-item .nav-ico .nav-load{ transition:opacity 140ms linear; }
+.nav-item .nav-ico.busy > svg{ opacity:0; }
+.nav-item .nav-load{
+  position:absolute;left:50%;top:50%;width:16px;height:16px;
+  margin:-8px 0 0 -8px;
+  pointer-events:none;opacity:0;
+}
+.nav-item .nav-load.on{opacity:1}
+/* 选择器写成三段 class，是为了压过后面的 `.nav-item .nav-ico svg`（0,2,1，22px / 1.4px），
+   那条规则对左栏两个功能图标的 22px 规格仍然生效。 */
+.nav-item .nav-ico .nav-load svg{ display:block;width:16px;height:16px;
+  fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round;
+  transform-origin:50% 50%;
+  /* 强制走合成层（GPU 光栅化）：细线在旋转时如果留在 CPU 光栅化路径上，
+     会吃 ClearType 子像素平滑，白线边缘出现红 / 蓝彩边 —— 看起来就是「有杂色」。 */
+  will-change:transform;backface-visibility:hidden;
+}
+/* 旋转由 js/navspin.js 逐帧驱动（角度取模 0~360、停止时保留角度淡出），
+   这里**不要再写 animation**：CSS 无限动画停不下来在同一个角度、prefers-reduced-motion
+   一开还会整段跳过，长刷新时就会出「转着转着停住」或「啪地回正」的问题。 */
+/* 左栏功能图标改成描线 SVG（书架首页 / 资源库）：20×20 网格、1.4px 圆头描边，
+   颜色走 currentColor，所以悬停 / 按下 / 选中的四态配色、阅读态压暗都自动沿用。
+   列底的 ⚙ 设置仍是字符图标（形状不动），但字号单独放大到 21px ——
+   16px 时它的墨迹只有 12×11.875px，比旁边三颗（16.25×17.25 / 14.25×16.5 / 15.625×13.125）
+   明显小一号；21px 时墨迹约 15.6×15.5，与三颗同档（8× 截图阈值 96 实测）。 */
+.nav-item .nav-ico svg{
+  width:22px;height:22px;display:block;
+  fill:none;stroke:currentColor;stroke-width:1.4;
+  stroke-linecap:round;stroke-linejoin:round;
+}
+/* 列底 ⚙：只放大这颗字符图标的字号，形状仍是原来的字形，不换成 SVG。
+   字形在行盒里比几何中线低约 1.4px（21px 实测墨迹 y 830.6~846.3，48px 格中心 837），
+   用「下内边距 2px」把内容盒整块上顶 1px 拉回中线，不用 transform（易糊字）。 */
+#btn-settings .nav-ico{ font-size:21px; padding-bottom:2px; box-sizing:border-box; }
+.nav-item .nav-label{
+  flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;
+  /* 楷体的字形比雅黑更往下沉，行盒按默认高度会裁掉上下各 1px（实测），
+     这里显式给足行高，名字整字都在盒内；行盒比按钮矮，垂直居中不受影响。 */
+  line-height:1.4;
+  /* 名字不再用 display 硬切（那样无法缓动）：常态整块透明、再往左让 6px，
+     展开时淡入并从左侧轻轻归位，收起时瞬退更快。
+     两段都走 linear —— 栏宽已经是匀速在拉，名字再带加减速会和它错拍。 */
+  opacity:0;transform:translateX(-6px);
+  transition:opacity 120ms linear, transform 120ms linear;
+}
+
+.nav-item.is-hover{background:var(--nav-hover);color:#fff}
+/* 按下：由 layout.js 在 pointerdown 时挂 .is-press、松手 / 取消 / 失焦时摘掉。
+   不靠 :active —— 按住不放时它在整页浮层、指针捕获等情形下会掉，背景会退回透明。
+   选中块按下时仍显示选中红（.is-active 排在后面压住它）。 */
+.nav-item.is-press{background:var(--nav-press);color:#fff}
+.nav-item.is-active{background:var(--nav-active);color:#fff}
+.nav-item.is-active.is-hover{background:var(--nav-active-hover);color:#fff}
+/* 松开后先停在选中红、极短时间再过渡到「选中 + 悬停」的提亮红：
+   这一格由 layout.js 在点击时临时挂上，约 70ms 后摘掉。
+   写三条是为了压过 .is-active.is-hover 的优先级。 */
+.nav-item.hit,
+.nav-item.is-active.hit,
+.nav-item.is-active.hit.is-hover{background:var(--nav-active);color:#fff}
+.nav-item.disabled{opacity:.35;pointer-events:none}
+/* 浅色主题：灰底换成浅灰，选中时图标仍是纯白 */
+html[data-theme="light"] .nav-item.is-hover{background:#e5e8ed;color:#151922}
+html[data-theme="light"] .nav-item.is-press{background:#d6dae1;color:#151922}
+html[data-theme="light"] .nav-item.is-active,
+html[data-theme="light"] .nav-item.is-active.is-hover,
+html[data-theme="light"] .nav-item.hit{color:#fff}
+
+/* ---------------------------------------------------------------- 展开态
+   图标仍占最左一个正方形、位置完全不动；按钮向右延伸，名字从正方形右边界开始。
+   栏宽变化本身是一段缓动（值写在 motion.css 的「左栏展开」段），
+   这里只负责展开后的对齐方式与名字的可见状态。 */
+body.nav-open .nav-item{justify-content:flex-start}
+body.nav-open .nav-item .nav-label{
+  padding-right:14px;opacity:1;transform:none;
+  /* 与栏宽同一比例（累计 2.1 倍速）：200 → 95ms、300 → 143ms，延迟也同比缩 80 → 38、40 → 19 */
+  transition:opacity calc(200ms / 2.1) linear calc(80ms / 2.1),
+             transform calc(300ms / 2.1) linear calc(40ms / 2.1);
+}
+
+
+.wrap{
+  max-width:none;margin:0;padding:10px var(--grid-gap,26px) 60px;
+  flex:1 1 auto;min-height:0;
+  overflow-y:auto;overflow-x:hidden;
+}
+
+@media(max-width:900px){ .wrap{padding:8px var(--grid-gap,18px) 50px} }
+@media(max-width:640px){ .wrap{padding:6px var(--grid-gap,12px) 46px} }
+
+
+body.reading .sidebar{width:var(--nav-size);background:#000}
+
+body.reading .sidebar-brand{background:var(--reader-brand)}
+body.reading .nav-item{color:var(--reader-rail-ico)}
+/* 书架那边展开过名字也不影响阅读态：栏已是 48px，名字一律不显示（含列底的 ⚙） */
+body.reading .nav-item .nav-label{display:none}
+/* 阅读态没有「选中项」：书架首页那格不挂红底，只跟悬停 / 按下变色 */
+body.reading .nav-item.is-active,
+body.reading .nav-item.is-active.hit{background:transparent;color:var(--reader-rail-ico)}
+body.reading .nav-item.is-hover,
+body.reading .nav-item.is-active.is-hover{background:var(--nav-hover);color:#fff}
+body.reading .nav-item.is-press{background:var(--nav-press);color:#fff}
+body.reading .nav-item.on{color:#fff}
+body.reading .rail-foot{border-top:1px solid #1e1e1e}
+body.reading.chrome-hidden .sidebar{opacity:0;pointer-events:none}

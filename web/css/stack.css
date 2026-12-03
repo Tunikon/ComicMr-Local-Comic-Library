@@ -1,0 +1,46 @@
+
+
+:root{
+  --stack-step:3px;        /* 每层露出的高度（改这里要同步 stack.js 的 h） */
+  --stack-inset:1.6px;     /* 逐层向内收窄的量 */
+  --stack-pad:0px;         /* .cover-box 已无 padding，书堆与封面同宽 */
+}
+/* 层数固定（card.js 取 config.py 的 STACK_MAX_LAYERS，不看里面装了几本），
+   所以每一摞书脊的高度都是同一个值：可读单本 0、文件夹 h（默认 5 层 = 17px）。
+   卡片之间不会出现「这本叠 2 层、那本叠 5 层」的高低差，整排顶边齐平。*/
+
+/* 书堆向上探出卡片，首行需要足够呼吸空间：
+   书堆最高 17px + 灰框上边 6px + 1px 余量，否则会被 sticky .content-bar 压掉。 */
+.grid{padding-top:26px}
+
+/* 关键：书堆不占布局高度，向上溢出到封面顶部之上。
+   .has-stack 只是标记，绝不能改 .cover-box 的 padding —— 否则这一张卡片的封面
+   会比同排单本低 17px，整排参差不齐。网格行间距 26px 足够容纳探出的部分。 */
+.stack{
+  position:absolute;z-index:0;
+  left:var(--stack-pad);right:var(--stack-pad);
+  /* +1px：让最下面一层压住封面顶边 1px，避免抗锯齿造成的细缝 */
+  top:calc(-1 * var(--stack-h,17px) + 1px);
+  height:var(--stack-h,17px);
+  pointer-events:none;
+}
+
+/* 一层 = 一本露出顶端的纯色书脊。--si 由 stack.js 写入（0 在最下、最大在最上），
+   background-color 也由它内联给出，取 config.py 的 STACK_COLORS。 */
+.stack i{
+  position:absolute;display:block;
+  left:calc(var(--si) * var(--stack-inset));
+  right:calc(var(--si) * var(--stack-inset));
+  bottom:calc(var(--si) * var(--stack-step));
+  height:calc(var(--stack-step) + 1px);
+  border-radius:0;          /* 与封面对齐：书脊也是硬边直角 */
+  border-top:1px solid rgba(255,255,255,.34);
+  box-shadow:0 -1px 2px rgba(0,0,0,.55);
+  
+  clip-path:polygon(2.5% 0,97.5% 0,100% 100%,0 100%);
+}
+
+@media(max-width:640px){
+  .grid{padding-top:24px}
+  .stack{left:0;right:0}
+}

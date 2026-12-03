@@ -1,0 +1,124 @@
+/* base.css —— 基础样式：主题变量与通用组件。
+
+   各管一件事，改哪块就打开哪块：
+     layout.css    左右分栏骨架（侧栏 / 内容顶栏 / 折叠 / 窄屏）
+     card.css      封面卡片外观与 UWP 动效
+     backdrop.css  书架页级虚化背景
+     reader.css    阅读器：舞台 / 悬浮控件 / 红色进度条 / 自动隐藏 */
+:root{
+  --bg:#111318; --surface2:#21252e; --line:rgba(255,255,255,.09);
+  --text:#eceef2; --muted:#8d94a3;
+  --shadow:0 12px 34px rgba(0,0,0,.38);
+  --sb-thumb:rgba(255,255,255,.26);        /* 细滚动条：常态 / 悬停 */
+  --sb-thumb-hover:rgba(255,255,255,.46);
+  --sb-size:8px;                           /* 槽宽（拇指两侧各留 2px 透明边，视觉上是一条细线） */
+}
+html[data-theme="light"]{
+  --bg:#ffffff; --surface2:#f4f5f7; --line:rgba(20,24,35,.10);
+  --text:#1c2029; --muted:#5f6773;
+  --shadow:0 10px 28px rgba(30,38,60,.13);
+  --sb-thumb:rgba(20,24,35,.24);
+  --sb-thumb-hover:rgba(20,24,35,.42);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+/* 系统焦点框：Chromium 的默认 `-webkit-focus-ring-color` 在 Windows 上是 #E59700 的
+   橙框，套在这套暗色 UI 上像「按钮被选中了」。统一换成自家的细描边（描在边框内侧，
+   不改变任何按钮的占位与圆角）；鼠标点过的按钮另外会在 pointerup 时 blur（见 core.js），
+   所以日常点击后不会留下任何框，只有 Tab / 快捷键过来的焦点才看得见。
+   卡片（.card）与键帽（.kbd.key-chip）、齿轮（.sp-gear）、下拉（.set-select）本来就
+   有自己的 :focus-visible 表现，下面这条不影响它们。 */
+button:focus{outline:none}
+button:focus-visible{outline:1px solid rgba(255,255,255,.42);outline-offset:-1px}
+html[data-theme="light"] button:focus-visible{outline-color:rgba(20,24,35,.42)}
+/* 页面本身不再滚动：滚动交给右侧内容区自己的容器（见 layout.css 的 .main /
+   .wrap、settings.css 的 .settings-page、roots.css 的 .roots-page）。
+   这样滚动条只出现在内容区里、从顶栏下方开始，窗口最外层永远没有全局滚动条。 */
+html,body{margin:0;height:100%;overflow:hidden}
+/* 软件内文字一律不可选中：鼠标拖动 / 双击 / Ctrl+A 都不该在界面上留下蓝色选区
+   （用户口径：有时候会误点，选中一片文字很影响观感）。user-select 的 auto 会继承
+   body 的 none，所以不必再逐层写 `*`；只有真正要输入、要改文字的 input / textarea
+   例外，搜索框里的文字仍能正常选中、拖选、全选。 */
+html,body{-webkit-user-select:none;user-select:none}
+input,textarea{-webkit-user-select:text;user-select:text}
+/* 右侧滚动条：这一套原生 8px 细条现在只给阅读器 .stage 用（书架 / 设置 / 管理文件夹
+   已改成下面那套覆盖式滚动条）。注意：不要写 scrollbar-width / scrollbar-color ——
+   Chrome 认了这两个原生属性后会绕过 ::-webkit-scrollbar，细条就变回系统样式。 */
+::-webkit-scrollbar{width:var(--sb-size);height:var(--sb-size)}
+/* 轨道用页面底色填充：透明时 Chrome 会在槽里露出窗口自身的深色底，浅色主题下右侧
+   会多出一条黑边；填成 --bg 后浅色是白色细线、深色是深色细线，和页面连成一片。 */
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-button{display:none}          /* 去掉两端的箭头方块 */
+::-webkit-scrollbar-thumb{
+  background:var(--sb-thumb);
+  border:2px solid transparent;
+  background-clip:padding-box;
+  border-radius:6px;
+  min-height:40px;
+}
+::-webkit-scrollbar-thumb:hover{
+  background:var(--sb-thumb-hover);
+  border:1px solid transparent;
+  background-clip:padding-box;
+}
+::-webkit-scrollbar-thumb:active{
+  background:var(--sb-thumb-hover);
+  border:1px solid transparent;
+  background-clip:padding-box;
+}
+::-webkit-scrollbar-corner{background:transparent}
+
+/* ---------------------------------------------- 覆盖式滚动条（内容区三块）
+   书架 / 设置 / 管理文件夹不再让原生滚动条占内容宽度（这里把原生条收成 0 宽），
+   改由 .ol-sb 这条浮在内容上方的细条显示位置与长度 —— 于是滚动条叠在封面上，
+   不再单独挖一条黑槽，切页也不会有宽度差（JS 见 core.js 的覆盖式滚动条）。
+   阅读器 .stage 仍用上面那套原生 8px 细条。 */
+#shelf-wrap::-webkit-scrollbar,
+#settings-page::-webkit-scrollbar,
+#roots-page::-webkit-scrollbar{width:0;height:0}
+.ol-sb{
+  position:absolute;right:0;width:12px;z-index:30;
+  pointer-events:none;opacity:0;transition:opacity 120ms linear;
+}
+.ol-sb.on{opacity:1}
+.ol-sb i{
+  position:absolute;right:2px;width:4px;border-radius:6px;
+  background:var(--sb-thumb);
+  pointer-events:none;
+  transition:width 120ms linear,right 120ms linear,background 120ms linear;
+}
+.ol-sb.on i{pointer-events:auto}
+.ol-sb i:hover,.ol-sb.is-drag i{width:6px;right:1px;background:var(--sb-thumb-hover)}
+body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Microsoft YaHei",-apple-system,sans-serif;font-size:14px;overflow-x:hidden}
+button{font-family:inherit;color:inherit;background:none;border:0;font-size:13px}
+input{font-family:inherit}
+.hidden{display:none!important}
+/* 面包屑 / 统计 chips / 搜索框那一行已整行删除，相关样式一并移除。
+   旧设置抽屉的 .tbtn / .drawer / .drawer-head / .drawer-body / .backdrop 也已随抽屉删除：
+   设置改成了整页（#settings-page），控件样式见 settings.css。 */
+
+.back-btn{
+  display:flex;align-items:center;justify-content:center;
+  width:48px;height:48px;flex:none;padding:0;
+  background:transparent;border:0;border-radius:0;
+  color:#f2f2f2;cursor:pointer;
+}
+.back-btn .ico-back{
+  width:22px;height:22px;flex:none;
+  fill:none;stroke:currentColor;stroke-width:1.5;
+  stroke-linecap:round;stroke-linejoin:round;
+}
+/* 悬停整格浅灰；按下走 .is-press（更亮一档 + 轻微缩小）；松手 .is-settled 回透明，
+   指针仍停在按钮上也不再亮，离开才恢复（状态类由 core.js 维护）。 */
+.back-btn:hover:not(.is-settled){background:#e6e6e6;color:#111}
+.back-btn.is-press,
+.back-btn:hover.is-press{background:#f7f7f7;color:#000;transform:scale(.96)}
+.back-btn.is-settled{background:transparent}
+/* 浅色主题下书架顶栏是浅底：箭头换成深色，否则白箭头看不见 */
+html[data-theme="light"] .content-bar .back-btn{color:var(--toolbar-text)}
+
+.empty{padding:80px 0;text-align:center;color:var(--muted)}
+/* 库目录（添加文件夹 / 资源库）已经从右侧抽屉改成整页视图，
+   旧的 drawer / roots-list / picker / 显示规则 pre 样式一并清掉，
+   现行样式在 roots.css。 */
+#toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);z-index:90;padding:10px 18px;border-radius:9px;background:var(--surface2);border:1px solid var(--line);box-shadow:var(--shadow);font-size:12.5px;opacity:0;pointer-events:none;transition:.2s}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}

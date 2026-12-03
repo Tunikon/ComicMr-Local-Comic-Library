@@ -1,0 +1,466 @@
+
+
+:root{
+  --reader-brand:#b40814;              /* 左上 ☰ 红块实测 (180,8,20) */
+  --reader-bar-red:#a40f15;            /* 底栏实测 (164,15,21) */
+  --reader-blue:#0078d4;               /* 日漫启用时蓝块实测 (0,120,212) */
+  --reader-chrome-text:#e9ebf0;
+  --reader-chrome-muted:#f0f0f0;
+  --reader-rail-ico:#8b8b8b;
+  --reader-top-h:48px;
+  --reader-bottom-h:62px;
+  --reader-rail-w:48px;
+  --reader-hide-speed:.24s;
+  /* 阅读控件（顶栏 / 底栏 / 中央信息层 / 暗化层 / 常驻左栏）的显隐节奏：
+     全部共用一组时长 + 同一条 Standard 曲线（.8,0,.2,1），进场 336ms、退场 240ms。
+     336 = 原 420ms 按用户要求「上下栏加速 1.25 倍」后的结果（420 / 1.25），
+     左栏直接吃同一个值 —— 以前左栏单独挂 320ms Decelerate，Decelerate 前 1/5 时间
+     就走掉四成多，等上下栏还在滑的时候左栏已经快亮完了，看起来就是两套节奏。 */
+  --reader-in:336ms;
+  --reader-in-soft:336ms;
+  --reader-out:240ms;
+  --reader-out-soft:240ms;
+  --reader-fade-out:240ms;
+  /* 开书过渡的几段时长，具体数值写在这里、JS 只读不重复定义：
+     --curtain-bg   氛围底（虚化封面）淡入 260ms
+     --curtain-name 书名上浮 260ms（延迟 40ms 起步）
+     --reader-page-in  幕布淡出 / 阅读画面淡入 240ms（交叉淡入）
+     封面「飞行」那一段由 reader.js 的 FLY 常量驱动（JS 要按 rect 算 transform），
+     所以变量放在 JS 里，避免两边数值打架。 */
+  --curtain-bg:260ms;
+  --curtain-name:260ms;
+  --reader-page-in:240ms;
+}
+
+/* ---------------------------------------------------------------- 整屏骨架 */
+.reader{
+  position:fixed;inset:0;z-index:60;overflow:hidden;
+  background:#000;color:var(--reader-chrome-text);
+}
+
+.reader-bg{
+  position:absolute;inset:0;z-index:2;pointer-events:none;
+  background:rgba(0,0,0,.72);
+  opacity:1;transition:opacity var(--reader-hide-speed) ease;
+}
+
+.stage{
+  position:absolute;inset:0;z-index:1;overflow:auto;
+  display:flex;align-items:center;justify-content:center;
+  touch-action:manipulation;
+  /* 滚到页面两端时不再把滚动「链」给后面的书架（否则条漫滚到底会把书架一起滚走）。
+     overscroll-behavior 由合成线程处理，不需要 JS。 */
+  overscroll-behavior:contain;
+  /* 关掉滚动锚定：新露出的一页若图片高度晚一步落位，Chromium 的锚定会为了「保住当前
+     内容」自己改一次 scrollTop —— 表现出来就是滚动时无缘无故弹一下。阅读器里内容高度
+     由我们控制，不需要它插手。 */
+  overflow-anchor:none;
+}
+/* 连续滚动＝条漫：所有页纵向首尾相接，从第一页一路往下；不再有左右横排那一档 */
+.stage.scroll{flex-direction:column;align-items:center;justify-content:flex-start;padding:0 0 60px;gap:0}
+.stage img{display:block;max-width:100%;max-height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none;box-shadow:0 6px 26px rgba(0,0,0,.45)}
+/* 双页容器：两页默认并排；各档 fit 只改每页如何占幅与页间距 */
+.spread{display:flex;align-items:center;justify-content:center;max-width:100%;max-height:100%;gap:8px}
+
+/* ---- 适应宽度：画面横铺满，高度自然增长；超出屏幕时能从顶部一路滚到底。
+       舞台的 flex-direction 是 column（垂直为主轴），所以要改 justify-content
+       才能让超高内容从顶部排起；justify-content:center 会把顶部裁到滚动区外。 ---- */
+.stage.fit-width{justify-content:flex-start}
+/* 页模式（row）里「垂直」由 align-items 决定：默认的 center 会让超高图上下各溢出一半，
+   顶部滚不到、看起来像被裁掉了。这里改成顶端对齐，超高页一律从顶部开始、能一路滚到底。
+   scroll（条漫）要的是水平居中，所以用 :not(.scroll) 排除掉，别把条漫挤到左边。 */
+.stage.fit-width:not(.scroll){align-items:flex-start}
+.stage.fit-width > img{width:100%;height:auto;max-width:100%;max-height:none}
+/* spread 不能被 max-height:100% 截住，也不能再居中一次，否则超高页的顶部
+   会被推到滚动区外（实测裁掉 127px）。
+   两页宽度按各自宽高比分配（--ar 由 reader.js 写入），高度自然相等：
+   旧的「各 50% 宽」面对比例不同的两页会一页高、一页矮，看起来像两张图拼错了。 */
+.stage.fit-width .spread{width:100%;max-width:none;max-height:none;align-items:flex-start;gap:0}
+.stage.fit-width .spread img{
+  flex:var(--ar,1) 1 0;width:auto;min-width:0;max-width:none;max-height:none;height:auto;
+}
+
+/* ---- 适应高度：高度铺满；双页整组同高，若两页拼起来超过画面宽度就整体降一档
+       （--spread-h 由 reader.js 算，取 min(画面高, 画面宽 / 两页宽高比之和)） ---- */
+.stage.fit-height > img{height:100%;width:auto;max-width:none;max-height:100%}
+.stage.fit-height .spread{height:var(--spread-h,100%);max-height:100%;gap:0}
+.stage.fit-height .spread img{height:100%;width:auto;max-width:none;max-height:100%}
+
+/* ---- 适应宽度和高度：整页永远全部可见，绝不裁切。
+       单页：整屏 contain、水平与垂直都居中。
+       双页：以屏幕**中线**分成左右两个半区，两页各自在自己的半区里 contain 居中 ——
+             两个半区互不影响，所以比例不同的两页不会互相挤压，也不会有一页被裁。
+       旧写法是「按两页宽高比之和算出唯一高度 --spread-h、两页同高」：那样两页会被
+       挤到中线上、外侧留空，看起来像贴在一起而不是各自居中，已从 fit-page 移除
+       （fit-height 仍然用整组同高，那是它的本意）。 ---- */
+.stage.fit-page > img{height:100%;width:auto;max-width:100%;max-height:100%;object-fit:contain}
+.stage.fit-page .spread{
+  display:flex;align-items:center;justify-content:center;
+  width:100%;height:100%;max-width:100%;max-height:100%;gap:0;
+}
+.stage.fit-page .spread img{
+  flex:0 0 50%;width:50%;height:100%;max-width:none;max-height:none;
+  object-fit:contain;box-shadow:none;
+}
+
+/* ---- 阅读方向：日漫（rtl）开启时双页左右对调，第一页显示在右边 ---- */
+.stage.rtl .spread{flex-direction:row-reverse}
+
+/* 连续滚动模式的两档（横向 / 纵向），由左栏 ≡ 切换；.stage.original 已随
+   「原始尺寸」这一档删除，阅读器顶栏只保留适应宽度 / 适应高度 / 适应宽度和高度。 */
+/* 连续滚动（条漫）：一页接一页竖着排，宽度**铺满**整个画面 ——
+   以前是 min(100%,1000px)，两侧永远留两条黑边，长条漫读起来像贴在中间一条窄带。
+   注意 stage 的 padding 只有底部 60px，横向没有内边距，所以 100% 就是可用宽度（已扣掉滚动条）。 */
+.stage.scroll img{
+  width:100%;max-width:100%;height:auto;max-height:none;
+  /* 条漫里页与页是**紧贴**排列的（gap:0），通用规则那条 0 6px 26px 的投影在这里没有用处，
+     只会把下一张的上边缘投到上一张的下边缘上 —— 页面交界处出现一条 ~35px 的灰黑带，
+     滚动到交界附近就像"闪了一下黑"，再滚过去又被下一页盖住（所以显得「时不时出现」）。
+     实测：交界处上一页底边从 #FEFEFE 一路压到 #9B9B9B，越过交界立刻又回到 #FFFFFF。
+     把投影去掉，交界处就是两条白边直接相接。 */
+  box-shadow:none;
+}
+
+
+.reader-zones{position:absolute;inset:0;z-index:3;pointer-events:none}
+.zone{position:absolute;top:0;bottom:0;width:34%;pointer-events:none}
+.zone.prev{left:0}
+/* 右侧让出滚动条的槽宽：翻页点击区盖在舞台上，不减这一条的话滚动条被整片挡住、拖不动
+   （适应宽度的超高页正是靠它上下滚）。 */
+.zone.next{right:var(--sb-size,8px)}
+.zone.mid{left:34%;width:32%}
+
+/* ---------------------------------------------------------------- 加载层
+   只属于「打开一本书」的那一下：一层与阅读器底色相同的纯色盖住整屏，
+   中间一枚 44px 细环（暗白轨迹 + 品牌红 30% 弧段，缓慢匀速自转），下面一行
+   11px 书名告诉你正在打开哪一本。不铺封面、不做进度百分比（页数未知、算出来也不准）。
+   显隐节奏由 js/reader-load.js 控制（90ms 不出场 / 现身最少 180ms），
+   自转与进出曲线在 motion.css，避免本文件掺进动效口径。
+   z-index 6：压住漫画页、点击区、中央信息层与上下两条控件栏，
+   加载期间不会误触翻页；键盘（Esc 退出）仍照常有效。 */
+.reader-load{
+  position:absolute;inset:0;z-index:6;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:18px;
+  background:#08090c;
+  color:rgba(255,255,255,.45);
+}
+.rl-ring{width:44px;height:44px;display:flex;align-items:center;justify-content:center}
+.rl-ring svg{width:44px;height:44px;display:block;overflow:visible}
+.rl-track{fill:none;stroke:rgba(255,255,255,.15);stroke-width:2}
+/* 2πr = 87.96：26 的实线段 ≈ 弧长的 30%，其余留空，转起来就是一截扫动的红弧 */
+.rl-arc{
+  fill:none;stroke:var(--reader-brand);stroke-width:2;stroke-linecap:round;
+  stroke-dasharray:26 88;
+  filter:drop-shadow(0 0 5px rgba(180,8,20,.45));
+}
+.rl-name{
+  font-size:11px;line-height:1.4;letter-spacing:.04em;
+  max-width:min(62vw,520px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+/* 纸色 / 浅色背景时换深色笔触，红弧保持不变 */
+.reader-load.is-light{color:rgba(24,26,32,.55)}
+.reader-load.is-light .rl-track{stroke:rgba(0,0,0,.14)}
+
+/* ---------------------------------------------------------------- 中央信息层
+   常驻控件层，不是开屏动画。它本身完全透明：只放小封面与纯黑文件名条，
+   并充当「控件态下单击任意处收起」的热区；变暗由 #reader-bg 负责，
+   漫画页因此始终透得出来。纯阅读态由 .chrome-hidden 整层隐藏。
+   **这一层不吃指针**：它盖满整屏，一旦吃指针，滚轮就永远落不到 #stage 上（原生滚动被吞掉，
+   只剩自己逐帧改 scrollTop 一条路，那正是「顿」的来源）。「控件态点击任意处收起」
+   改由 #reader 上的坐标分派处理，见 reader.js 的 click 分派。 */
+.reader-info{
+  position:absolute;inset:0;z-index:4;
+  pointer-events:none;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:transparent;
+  opacity:1;visibility:visible;
+  transition:opacity var(--reader-hide-speed) ease,
+             visibility var(--reader-hide-speed) ease;
+  /* 缩放基准 --iu = 「1 个设计像素」：以 1304×861 客户区（vmin 861px）为 1.00。
+     下面所有尺寸都写成 calc(N * var(--iu))，N 就是 861 高的窗口下量出来的像素值 ——
+     窗口一放大，封面、间距、字号、圆角、投影整体等比跟上，不会出现「页变大了、封面还是 132」的割裂感。
+     上下夹在 0.75~1.6 之间：窗口被压到 640 高以下不再继续缩（再小就该改布局而不是缩小控件），
+     超过 1377 vmin（约 1920×1080 全屏）不再继续胀，避免大屏上糊成一块招牌。 */
+  --iu:clamp(.75px, calc(100vmin / 861), 1.6px);
+}
+.reader-info > *{position:relative;z-index:1}
+/* 小封面：1304×861 下的 132×198（宽:高 1:1.5），圆角 + 1px 内亮线 + 双层投影，
+   在漫画页上也始终能跟背景分开一层（原来的硬边方块贴在页面上像贴纸）。 */
+.info-cover{
+  position:relative;flex:none;overflow:hidden;
+  width:calc(132 * var(--iu));height:calc(198 * var(--iu));
+  border-radius:calc(6 * var(--iu));background:#111;
+  outline:1px solid rgba(255,255,255,.13);outline-offset:-1px;
+  box-shadow:0 calc(18 * var(--iu)) calc(48 * var(--iu)) rgba(0,0,0,.62),
+             0 calc(4 * var(--iu)) calc(12 * var(--iu)) rgba(0,0,0,.45);
+}
+.info-cover img{width:100%;height:100%;object-fit:cover;display:block}
+/* 文件名条：原来是「49px 高、通栏纯黑、字小又离封面很远」的一根硬条 —— 现在收成
+   贴着封面的圆角玻璃条：半透明黑 + 细亮边 + 背景虚化，最长两行，短书名自动收窄。
+   间距从 89px 收到 26px，封面和书名读成一个整体，不再各漂各的。 */
+.info-name{
+  margin-top:26px;
+  margin-top:calc(26 * var(--iu));
+  max-width:min(58vw, calc(400 * var(--iu)));
+  padding:calc(11 * var(--iu)) calc(26 * var(--iu));
+  border-radius:calc(10 * var(--iu));
+  border:1px solid rgba(255,255,255,.11);
+  background:rgba(10,11,14,.86);
+  backdrop-filter:blur(calc(10 * var(--iu))) saturate(1.05);
+  -webkit-backdrop-filter:blur(calc(10 * var(--iu))) saturate(1.05);
+  box-shadow:0 calc(14 * var(--iu)) calc(38 * var(--iu)) rgba(0,0,0,.52),
+             inset 0 1px 0 rgba(255,255,255,.045);
+  color:#f4f5f7;
+  font-size:calc(15 * var(--iu));font-weight:500;line-height:1.5;letter-spacing:.01em;
+  text-align:center;white-space:normal;word-break:break-word;
+  /* 两行封顶：用 max-height 而不是 -webkit-line-clamp —— 行数上限一样，
+     但块级容器才能吃到 text-wrap:balance，两行长度会自动均衡，不会出现「第二行只剩四个字」 */
+  display:block;text-wrap:balance;
+  max-height:calc(67 * var(--iu));overflow:hidden;
+  box-sizing:border-box;
+}
+html[data-theme="light"] .info-name{background:rgba(250,250,252,.86);color:#191c22;border-color:rgba(20,24,35,.12)}
+
+/* ---------------------------------------------------------------- 悬浮控件
+   两套显隐口径，互不掺和：
+     顶栏 —— 从上「淡入 + 滑下」，隐藏时原路「滑上 + 淡出」（transform + opacity 同速）；
+     底栏 —— 反方向，从下「淡入 + 滑上」，隐藏时原路「滑下 + 淡出」；
+     左栏 —— 不属于阅读器，是常驻栏（#sidebar），只做淡入淡出、绝不位移，
+             规则在 layout.css 末尾。
+   顶栏从 48px 处开始：左上那一格红色 ☰ 由常驻左栏提供，压在上面正好补齐角落。 */
+.reader-chrome{
+  position:absolute;left:0;right:0;z-index:5;
+  transition:transform var(--reader-hide-speed) ease,
+             opacity var(--reader-hide-speed) ease;
+}
+.reader-top{
+  left:var(--reader-rail-w);
+  top:0;height:var(--reader-top-h);display:flex;align-items:center;
+  padding:0;background:#000;border:0;gap:0;
+}
+/* 返回箭头已经是全站共用的 .back-btn（见 base.css）：48×48、描线 22px、
+   悬停整格 #e6e6e6 且箭头转黑。阅读器顶栏这里不需要再单独写尺寸与颜色。 */
+
+.reader-title{display:none}
+.reader-actions{display:flex;align-items:center;gap:0;margin-left:auto;height:100%;flex:none}
+.rbtn{
+  display:flex;align-items:center;justify-content:center;gap:7px;
+  height:100%;padding:0 13px;border-radius:0;background:transparent;
+  color:var(--reader-chrome-muted);font-size:14px;line-height:1.36;white-space:nowrap;
+  transition:none;
+}
+/* 悬停：黑格上提一档白（半透明白叠在纯黑顶栏上，不是换一块灰底）。
+   按下走 .is-press（再亮一档 + 轻微缩小），松手走 .is-settled 回默认底色，
+   并且按住 .is-settled 期间不响应悬停 —— 直到指针离开按钮才摘掉（reader-bar.js）。 */
+.rbtn:hover:not(.is-settled){background:rgba(255,255,255,.12);color:#fff}
+/* 按下压过悬停：hover 那条带 :not() 优先级更高，这里补一个 :hover 版本把底色抬到 .22 */
+.rbtn.is-press,
+.rbtn:hover.is-press{background:rgba(255,255,255,.22);color:#fff;transform:scale(.96)}
+.rbtn.is-settled{background:transparent;color:var(--reader-chrome-muted)}
+.rbtn.is-settled.on{color:#fff}
+.rbtn.on{color:#fff}
+.rbtn .ico{font-size:17px;line-height:1.36;opacity:1}
+/* 顶栏「适应方式」「双页」两个按钮里的图标都是描线 SVG：固定 16px 盒子居中，
+   避免与文字基线错开。原来的 ▯▯ 字符在缺字字体会渲染成方块，已经彻底弃用。 */
+#r-fit .ico,#r-dual .ico{display:flex;align-items:center;justify-content:center;width:17px;min-width:17px}
+#rt-full .ico{display:flex;align-items:center;justify-content:center;width:21px;min-width:21px}
+#r-fit .ico .ico-svg,#r-dual .ico .ico-svg,#r-anim .ico .ico-svg{width:17px;height:17px}
+#rt-full .ico .ico-svg{width:21px;height:21px}
+/* 「适应宽度和高度」的四向箭头用细线 SVG，避免字体符号形状漂移 */
+.ico-svg{
+  width:17px;height:17px;flex:none;
+  fill:none;stroke:currentColor;stroke-width:1.4;
+  stroke-linecap:round;stroke-linejoin:round;
+}
+/* 翻页平移动画：双舞台。两层都是完整的 .stage（旧屏是原元素、新屏是新建的空壳），
+   这里只负责在动画期间让它们不吃指针、交给合成器处理 transform
+   （位移与时长由 js/reader.js 的 slideTurn 驱动，收尾会摘掉 data-pan） */
+[data-pan]{pointer-events:none;will-change:transform;backface-visibility:hidden}
+/* 瞬时切页的上层（禁用动画时）：只挡指针，**绝不写** will-change / backface-visibility ——
+   那会把一个还没光栅化的层提前提升上屏，正好闪出一帧底色。 */
+[data-swap]{pointer-events:none}
+/* 日本漫画模式：未启用时只是普通白字按钮；启用（.on，由 renderReader 同步）
+   才变成满高蓝块，贴齐窗口右边缘。截图实测蓝块 (0,120,212)、宽约 133px、
+   满高、底边没有白线。 */
+.rbtn-mode{
+  background:transparent;color:var(--reader-chrome-muted);
+  padding:0 16px;min-width:133px;box-sizing:border-box;
+  font-size:14px;margin-left:0;
+}
+.rbtn-mode:hover:not(.is-settled){background:rgba(255,255,255,.12);color:#fff}
+.rbtn-mode.on,
+.rbtn-mode.on:hover:not(.is-settled){background:var(--reader-blue);color:#fff;box-shadow:none}
+.rbtn-mode.on.is-press{background:#1a86e0}
+.rbtn-mode.is-settled{background:transparent;color:var(--reader-chrome-muted)}
+.rbtn-mode.on.is-settled{background:var(--reader-blue);color:#fff}
+
+/* 左侧那一列现在由常驻栏 #sidebar 提供（阅读态换班成阅读图标，只淡入淡出），
+   阅读器自己不再画左栏，也不再管它的显隐。 */
+
+/* ---------------------------------------------------------------- 底部暗红进度条 */
+.reader-bottom{
+  left:var(--reader-rail-w);right:0;bottom:0;
+  height:var(--reader-bottom-h);display:flex;align-items:center;gap:0;
+  padding:0;background:var(--reader-bar-red);color:#fff;
+  box-shadow:none;
+}
+.rpbtn{
+  width:52px;height:100%;flex:none;display:flex;align-items:center;
+  justify-content:center;border-radius:0;color:rgba(255,255,255,.72);
+  font-size:17px;line-height:1.25;transition:none;
+}
+.rpbtn:hover{background:rgba(255,255,255,.10);color:#fff}
+.rdiv{width:1px;height:26px;flex:none;background:rgba(255,255,255,.28);margin:0 6px}
+.reader-pos{
+  flex:none;min-width:52px;text-align:center;font-size:17px;font-weight:700;
+  font-variant-numeric:tabular-nums;color:#fff;
+}
+.reader-left{min-width:44px}
+
+
+.reader-track{position:relative;flex:1;height:100%;min-width:80px;touch-action:none}
+.reader-track::before{content:"";position:absolute;left:0;right:0;top:50%;height:2px;
+  transform:translateY(-50%);background:rgba(255,255,255,.30)}
+.reader-fill{
+  position:absolute;left:0;right:auto;top:50%;height:2px;width:0;
+  transform:translateY(-50%);background:#fff;
+}
+.reader-thumb{
+  position:absolute;left:0;right:auto;top:50%;width:18px;height:18px;
+  border:2px solid #fff;border-radius:50%;background:var(--reader-bar-red);
+  box-sizing:border-box;transform:translate(-50%,-50%);
+  transition:transform .14s ease;pointer-events:none;
+}
+.reader-track:hover .reader-thumb,.reader.dragging .reader-thumb{transform:translate(-50%,-50%) scale(1.18)}
+.reader-bubble{
+  position:absolute;left:0;right:auto;bottom:calc(100% + 7px);transform:translateX(-50%);
+  padding:5px 10px;border-radius:0;white-space:nowrap;
+  background:#000;border:1px solid rgba(255,255,255,.14);
+  color:#fff;font-size:11.5px;opacity:0;pointer-events:none;
+  transition:opacity .14s ease;
+}
+.reader-track:hover .reader-bubble,.reader.dragging .reader-bubble{opacity:1}
+
+
+.reader-mini{
+  position:relative;width:62px;height:93px;flex:none;align-self:flex-end;
+  overflow:hidden;border:0;border-radius:0;background:#000;margin:0;
+  pointer-events:none;
+}
+.reader-mini img{width:100%;height:100%;object-fit:cover;display:block}
+
+/* ---------------------------------------------------------------- 日漫模式下的底栏
+   整条底栏按 flex 主轴反向，于是：页码与剩余页对调、首尾按钮对调，
+   册封面从进度起点（左端）自动落到新的起点（右端）。 */
+.reader.dir-rtl .reader-bottom{flex-direction:row-reverse}
+.reader.dir-rtl .reader-fill{left:auto;right:0}
+.reader.dir-rtl .reader-thumb{left:auto;right:0}
+.reader.dir-rtl .reader-bubble{left:auto;right:0;transform:translateX(50%)}
+/* 日漫模式下 right 锚定 + translate(-50%) 会把整个圆环再往左挪半个直径，
+   圆心就比 right:pct% 那一点偏了 18px，圆环与已读白线之间因此漏出 9px 红缝。
+   这里改成镜像的 translate(50%,-50%)，圆心才正好落在进度点上、白线贴住圆环。 */
+.reader.dir-rtl .reader-thumb{transform:translate(50%,-50%)}
+.reader.dir-rtl .reader-track:hover .reader-thumb,
+.reader.dir-rtl .reader.dragging .reader-thumb{transform:translate(50%,-50%) scale(1.18)}
+
+/* ---------------------------------------------------------------- 单击切换的两态
+   纯阅读态：顶栏往上原路退回、底栏往下原路退回（都带淡出），
+   常驻左栏（#sidebar）只淡出、不位移 —— 它的显隐规则在 layout.css 末尾，
+   靠 body.reading + body.chrome-hidden 两个类，阅读器里不再重复写。
+   封面背景、中央信息层、底部细线一起消失，屏幕上只剩 .stage 的漫画页。 */
+.reader.chrome-hidden .reader-top{transform:translateY(-100%);opacity:0;pointer-events:none}
+.reader.chrome-hidden .reader-bottom{transform:translateY(100%);opacity:0;pointer-events:none}
+.reader.chrome-hidden .reader-bg{opacity:0}
+.reader.chrome-hidden .reader-info{opacity:0;visibility:hidden;pointer-events:none}
+
+/* 2px 细进度线也属于控件层，纯阅读态一律隐藏 */
+.reader-line{
+  position:absolute;left:0;right:0;bottom:0;height:2px;z-index:4;
+  background:rgba(255,255,255,.10);pointer-events:none;
+  transition:opacity var(--reader-hide-speed) ease;
+}
+.reader.chrome-hidden .reader-line{opacity:0}
+.reader-line i{display:block;height:100%;width:0;background:var(--reader-brand);box-shadow:0 0 6px var(--reader-brand)}
+
+@media(max-width:760px){
+  .rbtn .label{display:none}
+  .rbtn{padding:0 10px}
+  .rbtn-mode{padding:0 12px;min-width:0}
+  .zone{width:30%}
+  .zone.mid{left:30%;width:40%}
+}
+/* 开书过渡幕布：整屏纯黑，中间是「刚被拿起来的那本书」——封面 + 书名。
+   2026-11 这一版整套重做：旧版是「整层上移 256ms → 一排点跑 1179ms → 交叉淡入」，
+   动作太多、像加载条，进本书要等 1.5 秒。新版只有一件事：封面从书架上它原来那张
+   卡片的位置飞出来（JS 做 FLIP，起止都是实测 rect），落到屏幕中央、放大到适读尺寸，
+   停一下，再与阅读画面交叉淡入。全程约 750ms，且第一帧就能看出「哪本书在打开」。 */
+.reader-curtain{
+  position:fixed;inset:0;z-index:80;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:#000;opacity:0;visibility:hidden;pointer-events:none;
+}
+.reader-curtain.on{opacity:1;visibility:visible;pointer-events:auto}
+/* 幕布跟着阅读层从下方 104px 升上来时，顶端会短暂露出底下那一页（顶栏 + 列表）。
+   往上延伸一块同色黑，把这条缝一直盖住 —— 任何主题、带不带封面都成立。 */
+.reader-curtain::before{
+  content:'';position:absolute;left:0;right:0;bottom:100%;height:120px;
+  background:#000;pointer-events:none;
+}
+/* 开场背景：拿当前册的封面原图铺满全屏并重虚化，只当氛围底。
+   它从 0 淡到 1（260ms），比封面飞行慢一点，落位时正好托住主体。 */
+.rc-bg{
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;
+  filter:blur(22px) brightness(.44) saturate(.9);transform:scale(1.08);
+  opacity:0;transition:opacity var(--curtain-bg,260ms) ease;pointer-events:none;
+}
+.rc-bg:not([src]){display:none}
+.reader-curtain.reveal .rc-bg{opacity:1}
+/* 开场内容：封面 + 书名竖排居中。
+   封面尺寸写死成 2:3（与后端缩略图 520×780 同一比例），既不变形，也让 FLIP 有一个
+   确定的终点矩形可以量 —— 不用等图片解码完才敢开始动画。 */
+.rc-card{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center}
+/* 大封面外面再包一层 .rc-frame：FLIP 的位移 / 缩放挂在它身上，封面右上角那条
+   封条（.rc-age，回收站的书才有）就能跟着一起飞、一起淡入。 */
+.rc-frame{
+  position:relative;
+  width:min(46vw,290px);aspect-ratio:2/3;
+  border-radius:3px;
+  /* 与卡片封面同一套做法：clip + 0.5px 余量，别让封条右/上边被父级裁切吃掉半像素，
+     否则大封面右上角也会露一条亮细缝（见 card.css 里 .cover 的注释）。 */
+  overflow:clip;overflow-clip-margin:0.5px;
+  opacity:0;   /* 由 JS 在起飞那一帧置 1，避免落位前先在原地闪一下 */
+  will-change:transform,opacity;
+  /* 封条字号按封面宽度等比算（见 card.css 的 .cover-age-t 用 9.375cqw），
+     所以这里也得是尺寸容器；窗口窄到 46vw 小于 290 时字号会跟着缩放。 */
+  container-type:inline-size;
+}
+.rc-frame.no-cover{display:none}
+.rc-cover{
+  display:block;width:100%;height:100%;object-fit:cover;
+  border-radius:3px;
+  box-shadow:0 26px 70px rgba(0,0,0,.72);
+}
+.rc-cover:not([src]){display:none}
+/* 封条在大封面上自动放大到同一比例：.cover-age-t 的字号是「容器宽度的 9.375%」，
+   .rc-frame 是尺寸容器，290 宽 → 27.19px（等于卡片 160 → 15px 的同一比例）。 */
+.rc-age{z-index:2;border-radius:3px}
+/* 书名：飞行后段才浮上来（40ms 延迟 + 260ms），比封面晚一拍，眼睛先看封面再看名字 */
+.rc-name{
+  margin-top:22px;padding:0 4px;max-width:min(72vw,560px);
+  font-size:16px;line-height:1.4;color:rgba(255,255,255,.92);
+  text-align:center;letter-spacing:.01em;text-shadow:0 2px 10px rgba(0,0,0,.75);
+  opacity:0;transform:translateY(10px);
+  transition:opacity 220ms ease 40ms, transform var(--curtain-name,260ms) cubic-bezier(.16,1,.3,1) 40ms;
+}
+.reader-curtain.reveal .rc-name{opacity:1;transform:none}
+
+@media(prefers-reduced-motion:reduce){
+  .reader-chrome,.reader-thumb,.reader-mini,.reader-line,.reader-info,.reader-bg{transition:none!important}
+  .rc-bg,.rc-name{transition:none!important}
+}
+
+
+
+
+

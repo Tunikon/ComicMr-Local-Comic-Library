@@ -1,0 +1,318 @@
+
+
+:root{
+  --toolbar-h:48px;            /* 与 --nav-size 相同：☰ 的底边就是横栏的底边 */
+  /* 横栏原本是 rgba(9,10,13,.74) 的透明黑，透出底下的书封面后合成出 #111114，
+     和左栏的 #14171D、以及系统标题栏都不相等，三条边在左上角碰头就能看出接缝。
+     现在改成与左栏同一个实心色（--sidebar-bg），标题栏也用同一个值刷，
+     于是「系统标题栏 + 横栏 + 左栏」构成一条同色的框，不再有分界线。 */
+  --toolbar-bg:var(--sidebar-bg);
+  
+  --toolbar-title:15px;
+  --toolbar-font:14px;
+  --toolbar-text:#ffffff;      
+  --toolbar-btn-gap:0px;       /* 四组按钮首尾相接，热区之间无缝隙 */
+  --toolbar-btn-pad:13px;      /* 文字按钮左右内边距，属于按钮自身的可点区域 */
+  --toolbar-pad-x:22px;        /* 横栏左侧留白；右侧必须是 0 */
+  --menu-bg:#2b2b2b;          
+  --menu-hover:#3a3a3a;
+  --menu-text:#f0f0f0;
+  --menu-fs:12px;
+  --menu-item-h:32px;         
+  --menu-pad-y:4px;
+}
+html[data-theme="light"]{
+  --toolbar-bg:rgba(255,255,255,.80);
+  --toolbar-text:#242a35;
+  --menu-bg:#ffffff;
+  --menu-hover:#f2f3f5;
+  --menu-text:#242a35;
+}
+
+/* ---------------------------------------------------------------- 48px 横栏
+   sticky 但不设 flex-wrap，高度用死值锁死；与 .sidebar-brand 都从 y=0 开始，
+   因此 ☰ 底边、标题中线、四个按钮中线、横栏底边严格对齐。 */
+.content-bar{
+  position:relative;z-index:20;flex:none;
+  display:flex;align-items:center;justify-content:space-between;
+  gap:12px;flex-wrap:nowrap;
+  height:var(--toolbar-h);min-height:var(--toolbar-h);max-height:var(--toolbar-h);
+  /* 右侧 padding 必须是 0：最后一个「···」紧贴窗口右边缘，不加任何留白。 */
+  padding:0 0 0 var(--toolbar-pad-x);
+  background:var(--toolbar-bg);
+  /* 只做透明，不做模糊：模糊会把透出来的封面糊成一团脏色，
+     这里让下面的书封面按原样淡淡透一点，靠 alpha 压住对比度。 */
+  /* 不给 border：全局 box-sizing:border-box 下 1px 边框会把内容高吃成 47px，
+     四个按钮就比 ☰ 矮 1px。顶栏与背景靠纯黑色差分开，本来就不需要线。 */
+}
+.content-head{min-width:0;flex:1;display:flex;align-items:center;height:100%}
+/* 返回箭头：向左顶到横栏留白之外，正好落在左栏右缘的那个 48×48 方格上，
+   与阅读器顶栏的返回按钮坐标完全一致；只在子层出现，主界面没有上一级。 */
+#ct-back{margin-left:calc(-1 * var(--toolbar-pad-x));margin-right:8px}
+/* 主界面没有上一级，箭头只是不可见——它那一格仍然占着，
+   这样「书库」和各内容页标题的左缘严格落在同一条竖线上（x=104）。 */
+#ct-back.hidden{display:flex!important;visibility:hidden;pointer-events:none}
+/* 主界面没有上一级，箭头那格只是不可见地占着位，标题左边就凭空空出 48px + 8px，
+   「书库」看着像缩进了一截。这里把这一格的空位收回一半（-28px），
+   标题左缘从 104 移到 76：既贴近左栏，又不至于顶到边线；
+   子层有箭头时这条不生效，标题仍在箭头右侧 8px，两处位置都站得住。 */
+#ct-back.hidden + #h1{margin-left:-28px}
+.content-head h1{
+  margin:0;
+  /* 标题排在返回箭头之后、搜索框之前：自己最多占横栏的 38%，
+     超出就省略号截断；空间真不够时还能再收缩（min-width:0），
+     这样搜索框永远跟在标题右侧、不会被长文件夹名顶出横栏。 */
+  min-width:0;max-width:38%;
+  /* 顶栏标题（书库 / 资源库 / 设置 / 层级名）统一用界面默认无衬线字体，
+     字距也回到默认，不再有衬线与加宽字距的那一套。 */
+  font-family:inherit;
+  font-size:var(--toolbar-title);
+  font-weight:700;
+  letter-spacing:normal;
+  line-height:1.25;
+  color:var(--toolbar-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+/* 内容层标题（文件夹内页 / 当前阅读 / 搜索结果）同样是默认字体，
+   只是字号比主界面那格再小一档。 */
+.content-head h1.is-sub{
+  font-family:inherit;letter-spacing:normal;
+  font-size:calc(var(--toolbar-title) - 1px);   /* 14px：比主界面那格小一档 */
+}
+/* 整页视图（资源库 / 设置）与侧栏界面用同一档字号：即使 #h1 上残留 is-sub，
+   也在这里拉回大一号，保证从任何界面进出看到的标题大小都一致。
+   这一页唯一的专属规则是：两页不显示搜索框。 */
+body:has(#roots-page:not(.hidden)) .content-head h1,
+body:has(#settings-page:not(.hidden)) .content-head h1{
+  font-size:var(--toolbar-title);
+}
+body:has(#roots-page:not(.hidden)) #search-box,
+body:has(#settings-page:not(.hidden)) #search-box{display:none}
+.content-tools{
+  display:flex;align-items:center;gap:var(--toolbar-btn-gap);
+  flex:none;height:100%;margin:0;padding:0;
+}
+
+/* ---------------------------------------------------------------- 搜索框（跟在标题右侧，固定间距）
+   排在标题 h1 后面按 flex 流走：与标题右缘恒隔 20px，标题变长变短（书库 / 当前阅读 /
+   文件夹名 / 搜索结果）它就跟着左右移动，两者之间看起来永远是同一个距离。
+   不采用绝对定位钉在横栏百分比上——那样标题不管多长，框都停在原处，两者会忽远忽近。
+   标题过长时先由 h1 自己截断（ellipsis + min-width:0），框不会被顶出横栏。
+   资源库 / 设置这类整页界面里不出现（见下方 :has 规则）。
+   放大镜图标 + 输入框 + 清空叉。
+   这一版的思路是「往后退」：顶栏本身是纯色一块，旁边只有素字标题，
+   所以框子只留一层很淡的白雾底 + 1px 细边，不加渐变、不加内高光、
+   不加投影、不加光晕——任何「玻璃感 / 卡片感」的装饰都会让它比标题更抢眼。
+   两种状态只改色彩：悬停边框和底各提一档，聚焦再提一档，不外扩、不发光。
+   右侧的 × 只在有内容时出现：空态用 placeholder-shown 判到底，纯 CSS，不占剧本。 */
+.shelf-search{
+  position:relative;              /* 输入框绝对铺满整颗药丸，见下面 .ss-input */
+  flex:none;
+  display:flex;align-items:center;gap:8px;
+  margin-left:20px;
+  width:min(320px, 30vw);height:30px;
+  padding:0 8px 0 12px;
+  border:1px solid rgba(255,255,255,.14);
+  border-radius:999px;
+  background:rgba(255,255,255,.055);
+  color:var(--toolbar-text);
+  cursor:text;                    /* 框内任意一点都是「能点进去打字」的手感 */
+  transition:border-color .16s ease, background .16s ease;
+}
+.shelf-search:hover{border-color:rgba(255,255,255,.24);background:rgba(255,255,255,.08)}
+.shelf-search:focus-within{border-color:rgba(255,255,255,.40);background:rgba(255,255,255,.10)}
+/* 整页界面（资源库 / 设置）里没有书架内容可搜，把框收起来；
+   这两页收起时 .hidden 会重新挂上，框自动回来，不用另写 JS 状态。 */
+body:has(#roots-page:not(.hidden)) #search-box,
+body:has(#settings-page:not(.hidden)) #search-box{display:none}
+.shelf-search .ss-ico{
+  position:absolute;left:12px;top:50%;transform:translateY(-50%);
+  width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;
+  stroke-linecap:round;stroke-linejoin:round;opacity:.6;
+  pointer-events:none;            /* 纯装饰：点放大镜也是点进输入框 */
+  transition:opacity .16s ease;
+}
+.shelf-search:hover .ss-ico{opacity:.78}
+.shelf-search:focus-within .ss-ico{opacity:.92}
+/* 输入框铺满整颗药丸（连图标位、左右内边距一起）：点左侧放大镜、点右侧空白、
+   按住拖选，全都直接落在输入框上，不再是「只有中间一条缝是热区」。
+   左右各留 34px 内边距：左 34 = 12(框内边距)+14(图标)+8(间距)，文字起点与旧版一致；
+   右 34 = 8(框内边距)+18(清空叉)+8(间距)，文字不会压到 ×。
+   垂直方向仍是 28px 高再上移 1.5px（见下），和「墨迹居中」那版逐像素一致。 */
+.shelf-search .ss-input{
+  position:absolute;inset:0;box-sizing:border-box;
+  margin:0;border:0;background:none;outline:none;
+  color:inherit;font:inherit;font-size:13px;letter-spacing:0;
+  padding:0 34px 3px 34px;
+  /* 中文墨迹在 13px 的默认行盒里比几何中心低约 1.5px（微软雅黑 ascent/descent 不均）。
+     放大镜是描线 SVG、几何居中，所以只把「文字」这一项顶上去，三者墨迹才对得上：
+     实测药丸中线 y=71.5@3x、字墨迹中线 76 → 上移 1.5px 后落在 71.5~72。
+     这里用「下内边距 3px」把内容盒整体上顶 1.5px，而不是 translateY 整框上移——
+     整框一移，药丸底部就会留出 1.5px 点不到，全框热区会缺一条。 */
+}
+.shelf-search .ss-input::placeholder{color:rgba(236,238,242,.4);transition:color .16s ease}
+.shelf-search:focus-within .ss-input::placeholder{color:rgba(236,238,242,.55)}
+/* 亮色主题：白底压一层极淡的灰，边框比暗色更淡，同样只在状态间改色 */
+html[data-theme="light"] .shelf-search{
+  background:rgba(255,255,255,.9);
+  border-color:rgba(20,24,35,.18);
+}
+html[data-theme="light"] .shelf-search:hover{border-color:rgba(20,24,35,.28);background:#fff}
+html[data-theme="light"] .shelf-search:focus-within{border-color:rgba(20,24,35,.40);background:#fff}
+html[data-theme="light"] .shelf-search .ss-input::placeholder{color:rgba(28,32,41,.42)}
+/* 清空叉：只做变色，不做圆底——按钮本体已经够朴素，再套一圈底就又有「控件感」了。
+   绝对定位浮在铺满全框的输入框之上（z-index:2），所以点 × 仍然是清空，不会被输入框吃掉。 */
+.shelf-search .ss-clear{
+  position:absolute;right:8px;top:50%;z-index:2;
+  width:18px;height:18px;padding:0;border:0;background:none;
+  color:rgba(236,238,242,.62);font-size:15px;line-height:1.25;
+  display:flex;align-items:center;justify-content:center;
+  /* 同 .ss-input：× 也是字形墨迹，跟着文字一起上移 1.5px，别单留它偏低 */
+  transform:translateY(calc(-50% - 1.5px));
+}
+.shelf-search .ss-clear:hover{color:#fff}
+/* 空态隐藏 ×：输入框没有内容（显示占位符）时把它收掉，同时禁用点击。
+   用 visibility 而不是 display，位置占位不变，点开搜索时输入区不会突然被撑宽。 */
+.shelf-search:has(.ss-input:placeholder-shown) .ss-clear{visibility:hidden;pointer-events:none}
+html[data-theme="light"] .shelf-search .ss-clear{color:rgba(28,32,41,.5)}
+html[data-theme="light"] .shelf-search .ss-clear:hover{color:#161a21}
+
+/* ---------------------------------------------------------------- 四组功能按钮
+   两组文字按钮 + 两组纯图标按钮，全部无边框 / 直角 / 透明底 / 无过渡动效。
+   关键：gap=0 且按钮盒子本身 height:100%、无 margin， padding 也算在热区内，
+   所以相邻按钮的可点区域首尾相接，和左侧列表的方块一样没有「点不到的缝」。
+   hover 只是瞬时换一层极淡底色，不是位移动效。 */
+.ct-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:9px;
+  height:100%;flex:none;padding:0 var(--toolbar-btn-pad);margin:0;
+  background:transparent;border:0;border-radius:0;
+  color:var(--toolbar-text);font-size:var(--toolbar-font);line-height:1.36;
+  white-space:nowrap;transition:none;
+}
+/* 悬停：叠一层半透明白；按下走 .is-press（更亮 + 轻微缩小）；松手挂 .is-settled
+   回透明底并压住悬停，指针离开才摘（状态类由 core.js 统一维护）。
+   菜单开着的那一格仍保留 .is-open 的浅底，不被 .is-settled 抹掉。 */
+.ct-btn:hover:not(.is-settled){background:rgba(255,255,255,.12)}
+.ct-btn.is-open{background:rgba(255,255,255,.10)}
+.ct-btn.is-press,
+.ct-btn:hover.is-press{background:rgba(255,255,255,.22);transform:scale(.96)}
+.ct-btn.is-settled:not(.is-open){background:transparent}
+html[data-theme="light"] .ct-btn:hover:not(.is-settled){background:rgba(20,24,35,.08)}
+html[data-theme="light"] .ct-btn.is-open{background:rgba(20,24,35,.06)}
+html[data-theme="light"] .ct-btn.is-press,
+html[data-theme="light"] .ct-btn:hover.is-press{background:rgba(20,24,35,.14)}
+.ct-btn .ct-text{font-size:var(--toolbar-font)}
+
+.ct-btn .ct-ico{display:inline-flex;align-items:center;justify-content:center;font-size:13px;opacity:1}
+/* 纯图标按钮做成 48×48 正方形，与左侧 ☰ / 功能方块同规格 */
+.ct-btn-icon{width:var(--nav-size);padding:0}
+.ct-dots{font-size:24px;letter-spacing:2.5px;line-height:1;transform:translateY(-3px)}
+
+/* ---------------------------------------------------------------- 多选（选择模式）
+   一颗 48×48 图标钮（#ct-select，位置在全屏与「···」之间）。
+   计数不在横栏上做（原来那颗「已选 N」药丸按用户要求删了），改成**卡片自带序号**：
+   被勾中的卡片右上角显示它是第几个选中的（见 card.css 的 `.card.is-selected::after`）。
+   按钮的「已开」态用浅蓝底 + 蓝字，与下拉菜单的 .is-open（白雾底）区分开。 */
+#ct-select.is-on{color:#a9c6ff;background:rgba(111,157,255,.20)}
+#ct-select.is-on:hover{background:rgba(111,157,255,.30)}
+html[data-theme="light"] #ct-select.is-on{color:#1a539b;background:rgba(26,83,155,.12)}
+html[data-theme="light"] #ct-select.is-on:hover{background:rgba(26,83,155,.18)}
+/* 多选态：横栏把多选按钮**左侧**那三组（排序 / 筛选 / 全屏）整组收起
+   （body.select-mode 由 js/select-mode.js 的 setSelectMode 加去），
+   空出来的位置留给「多选之后的批量动作」——批量动作按需插在 #ct-select 之前即可；
+   现在还没有动作，所以那块是空的。多选按钮本身与「···」、计数药丸都保留。 */
+body.select-mode #ct-sort,
+body.select-mode #ct-filter,
+body.select-mode #ct-full{ display:none; }
+
+/* ---------------------------------------------------------------- 回收站页的横栏
+   回收站只有「平铺的被删单本」，没有排序 / 筛选（顺序由后端定：最近删的在最前），
+   全屏与 ⋯ 也不在这一页出现 —— 横栏**只留「多选」一个入口**（全屏仍可用左栏列底那颗开关）。
+   多选之后那颗「恢复」(#ct-restore) 就落在「移动到」的位置上 ——
+   回收站里没有「移动到」，它只在 select-mode + 回收站页出现，蓝色强调（主操作）。 */
+#cover-tools.is-trash #ct-sort,
+#cover-tools.is-trash #ct-filter,
+#cover-tools.is-trash #ct-full,
+#cover-tools.is-trash #ct-more{display:none}
+#ct-restore{display:none;color:#a9c6ff}
+#ct-restore:hover{background:rgba(111,157,255,.14)}
+body.select-mode #cover-tools.is-trash #ct-restore{display:inline-flex}
+body.select-mode #cover-tools.is-trash #ct-move{display:none}
+html[data-theme="light"] #ct-restore{color:#2f56b4}
+html[data-theme="light"] #ct-restore:hover{background:rgba(58,110,255,.10)}
+
+/* ---------------------------------------------------------------- 下拉菜单
+   挂在 .content-bar 内，top 正好是 48px（横栏底边）。
+   水平位置由 js/toolbar.js 每次打开时计算：排序 / 筛选以按钮中心居中展开，
+   更多菜单贴齐窗口右边缘；所以这里只给一个默认 right:0 作为兜底。
+   宽度只由最长文案撑开（不设固定最小宽度）：文字靠左摇不进多余的空白。
+   唯一的宽度下限来自触发按钮本身 —— js/toolbar.js 每次打开时把 min-width 设成
+   按钮实宽，所以菜单绝不会比按钮窄（比按钮窄会显得很怪）。 */
+.ct-menu{
+  position:absolute;z-index:58;top:var(--toolbar-h);right:0;
+  min-width:0;width:max-content;max-width:min(320px,90vw);
+  padding:var(--menu-pad-y) 0;
+  background:var(--menu-bg);border:1px solid rgba(255,255,255,.07);border-radius:0;
+  box-shadow:0 8px 20px rgba(0,0,0,.28);
+}
+html[data-theme="light"] .ct-menu{border-color:rgba(20,24,35,.10);box-shadow:0 8px 20px rgba(30,38,60,.14)}
+.ct-menu-item{
+  display:flex;align-items:center;gap:8px;
+  width:100%;height:var(--menu-item-h);padding:0 16px;
+  background:transparent;border:0;border-radius:0;
+  color:var(--menu-text);font-size:var(--menu-fs);font-weight:400;
+  text-align:left;white-space:nowrap;line-height:1.25;transition:none;
+}
+.ct-menu-item:hover{background:var(--menu-hover)}
+
+.ct-menu-item.is-current{font-weight:600}
+/* 「恢复默认背景」在当前没有自定义背景时置灰：照样占一行，但点了不做事 */
+.ct-menu-item.is-disabled{opacity:.42;pointer-events:none;cursor:default}
+
+/* 危险项（封面右键的「删除」）在菜单里**和其它几项完全一样**（同样的字色、同样的
+   悬停底色、没有红字也没有红框）。危险的那一下反馈交给被右键的那张卡：鼠标停在
+   这一项上、或按下去时，卡片的**外围灰框**从蓝转红（见 card.css 的 .card.is-ctx-danger）。 */
+
+/* ---------------------------------------------------------------- 封面右键菜单
+   与顶栏下拉同一套材质（复用 .ct-menu-item 的行高 / 悬停），只是定位改成
+   跟随鼠标：left / top 由 js/shelf.js 写，贴右 / 贴底时夹进视口。
+   基础三项：标记为已读 / 标记为未读 / 设为背景；中间按层级插「重载封面 / 设为封面」；
+   最后一项「删除」与其它几项同一套样式，红框反馈落在那张卡的灰框上（见上）。 */
+.ctx-menu{
+  position:fixed;z-index:75;left:0;top:0;
+  width:max-content;min-width:0;max-width:min(320px,90vw);
+  padding:var(--menu-pad-y) 0;
+  background:var(--menu-bg);border:1px solid rgba(255,255,255,.07);
+  box-shadow:0 8px 20px rgba(0,0,0,.28);
+}
+html[data-theme="light"] .ctx-menu{border-color:rgba(20,24,35,.10);box-shadow:0 8px 20px rgba(30,38,60,.14)}
+
+/* 内容区薄工具行（面包屑 / 统计 / 搜索）已整行删除，横栏下面直接是卡片网格。 */
+/* 多选操作栏与 .card.is-selected 勾选态随「选择模式」一起删除，横栏现在是三组功能。 */
+
+
+.single-file-view{
+  position:fixed;inset:0;z-index:80;
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(0,0,0,.94);
+}
+.single-file-view img{max-width:100%;max-height:100%;object-fit:contain;-webkit-user-drag:none}
+.single-file-close{
+  position:absolute;top:12px;right:18px;padding:6px 12px;
+  color:#fff;font-size:16px;border-radius:0;
+}
+.single-file-close:hover{background:rgba(255,255,255,.12)}
+
+/* ---------------------------------------------------------------- 窄屏
+   横栏 48px 与 ☰ 的对齐一律不变，只把文字按钮收成图标，给标题让位。 */
+@media(max-width:900px){
+  /* 右侧仍然必须是 0；按钮之间仍然无缝，只把文字收成图标给标题让位。 */
+  .content-bar{padding:0 0 0 12px}
+  .ct-menu{right:0}
+  .content-tools{gap:0}
+  .ct-btn{padding:0 10px}
+  .ct-btn-icon{width:var(--nav-size);padding:0}
+  .ct-btn .ct-text{display:none}
+}
+@media(max-width:640px){
+  .content-head h1{font-size:13px}
+}
