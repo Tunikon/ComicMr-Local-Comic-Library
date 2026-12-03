@@ -146,17 +146,26 @@ ComicMr 会继续扩展阅读格式，计划包括：
 
 ## 下载与安装
 
-1. 打开 [Releases](https://github.com/Tunikon/ComicMr-Local-Comic-Library/releases/tag/v1.0.0)，下载 `ComicMr-v1.0.0-win64.zip`。
-2. 解压到一个你常用的目录，运行 `ComicMr.exe`。这是免安装版本，不需要安装器。
-3. 首次打开后，按上面的“第一次使用”添加资源库即可。
+### 推荐：标准安装版
 
-> 当前发布包没有代码签名。Windows SmartScreen 可能提示“未知发布者”，需要点“更多信息 → 仍要运行”。如果介意，可以自行从源码构建。
+1. 打开 [Releases](https://github.com/Tunikon/ComicMr-Local-Comic-Library/releases/tag/v1.0.0)，下载 `ComicMr-Setup-1.0.0.exe`。
+2. 双击运行安装程序，按向导选择安装位置和安装范围（当前用户或所有用户）。
+3. 安装完成后会创建桌面和开始菜单快捷方式；以后从快捷方式启动即可，也可以在 Windows 设置里卸载。
+
+### 可选：免安装版
+
+下载 `ComicMr-v1.0.0-win64.zip`，解压到常用目录后直接运行 `ComicMr.exe`，不写安装目录、不创建快捷方式。
+
+> 两个版本都没有代码签名。Windows SmartScreen 可能提示“未知发布者”，需要点“更多信息 → 仍要运行”。如果介意，可以自行从源码构建。
+
+首次打开后，按上面的“第一次使用”添加资源库即可。
 
 ## 数据与隐私
 
 - 可写数据保存在 `%APPDATA%\ComicMr`，包括书库配置、阅读进度、封面缓存和回收站。
 - 漫画原文件始终留在你指定的目录里；ComicMr 只读取，不会上传。
 - 删除操作会先把内容移进软件自己的回收站，保留 7 天后才彻底清理；不会使用系统回收站。
+- 卸载安装版时，程序文件会被移除，但 `%APPDATA%\ComicMr` 里的书库配置、阅读进度默认保留，方便以后重装后继续使用；确认不再需要时可以手动删除。
 - 如果你想重新开始，退出程序后备份或删除 `%APPDATA%\ComicMr` 即可。
 
 ## 源码运行
@@ -168,7 +177,7 @@ npm install
 npm start
 ```
 
-发布用的免安装包由 `npm run pack:dir` 生成 `dist/win-unpacked`，再压缩成 ZIP；包内已内置 Python 运行时，普通用户直接使用 Release 里的 ZIP 即可。
+发布用的免安装包由 `npm run pack:dir` 生成 `dist/win-unpacked`，再压缩成 ZIP；标准安装版由 `npm run pack:installer` 生成 `ComicMr-Setup-1.0.0.exe`。两种包内都已内置 Python 运行时，普通用户直接使用 Release 里的文件即可。
 
 ## 说明
 
