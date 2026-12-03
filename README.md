@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Tunikon/ComicMr/releases/tag/v1.0.0">
+  <a href="https://github.com/Tunikon/ComicMr-Local-Comic-Library/releases/tag/v1.0.0">
     <img src="https://img.shields.io/badge/Download-v1.0.0-e06a9a?style=flat-square&logo=github&logoColor=white&labelColor=0b0c0f" alt="Download v1.0.0">
   </a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-63d6dc?style=flat-square&logo=windows&logoColor=white&labelColor=0b0c0f" alt="Windows 10/11">
@@ -32,7 +32,7 @@
 
 ## 开始使用
 
-1. 打开 [Releases](https://github.com/Tunikon/ComicMr/releases/tag/v1.0.0)，下载 `ComicMr-v1.0.0-win64.zip`。
+1. 打开 [Releases](https://github.com/Tunikon/ComicMr-Local-Comic-Library/releases/tag/v1.0.0)，下载 `ComicMr-v1.0.0-win64.zip`。
 2. 解压到一个你常用的目录，运行 `ComicMr.exe`。这是免安装版本，不需要安装器。
 3. 首次打开后，点左侧的「资源库」，添加你的漫画根目录。ComicMr 会扫描目录并生成封面书架。
 4. 点文件夹进入下一层；点封面进入阅读器。阅读进度会自动保存。
@@ -81,3 +81,4 @@ npm start
 <p align="center">
   <sub>ComicMr · local comic library · Windows 10/11 x64</sub>
 </p>
+
