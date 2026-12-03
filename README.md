@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/hero.png" alt="ComicMr — 本地漫画库阅读器" width="100%">
+  <img src="docs/assets/hero.png" alt="ComicMr - Local Comic Library — 本地漫画库阅读器" width="100%">
 </p>
 
 <p align="center">
@@ -12,7 +12,8 @@
 </p>
 
 <p align="center">
-  <strong>一个安静、纯本地的漫画库阅读器。</strong><br>
+  <strong>ComicMr - Local Comic Library</strong><br>
+  一个安静、纯本地的漫画库阅读器。<br>
   扫描本机目录，用封面书架浏览，按单页或双页阅读。没有账号，不上传书库，不内置任何漫画内容。
 </p>
 
