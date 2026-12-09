@@ -1,0 +1,187 @@
+/* quick-move.css —— 「快捷移动」：一次右键把封面搬到预设文件夹。
+
+   两件事：
+     1. 顶栏那颗 #ct-quick（多选态里进入、之后一直留着）+ #ct-quick-edit（预设编辑器）；
+     2. 预设编辑器面板 .qm-pop —— 和「移动到」同材质，但层级低一档（78 < 80），
+        因为它里面还会再借 mover.js 的文件夹树（.move-pop，80）挑目标，挑完回落到它上面。
+
+   状态本身只活在内存里（关软件即结束），预设落在 localStorage 的 comicmr-quick-presets。
+   配色沿用 app 的青绿（#49d6b0）：和「指定排序」的紫、「多选」的蓝明确区分开。 */
+
+/* ---------------------------------------------------------------- 顶栏两颗按钮 */
+/* 默认不出现：多选态里出现 #ct-quick（进入用）；进入 quick-move-mode 后两颗都在
+   （多选态此时可能已经退出 —— 这正是「翻层 / 进阅读器都不退出」的关键）。 */
+#ct-quick, #ct-quick-edit{display:none}
+body.select-mode #ct-quick{display:inline-flex}
+body.quick-move-mode #ct-quick,
+body.quick-move-mode #ct-quick-edit{display:inline-flex}
+/* 回收站里没有「移动」，预设编辑器也收起来；但 #ct-quick 自己留着 ——
+   它是这一态唯一的出口，任何时候都得点得到（否则只能靠关软件退出）。 */
+body.select-mode #cover-tools.is-trash #ct-quick-edit,
+body.quick-move-mode #cover-tools.is-trash #ct-quick-edit{display:none}
+
+/* 进入后按钮自己亮着：底色 + 青绿描边，光标停上去更亮一点。
+   不用呼吸动画 —— 那是「指定排序」的专属语言，这里只要「开着」这一个状态。 */
+#ct-quick.is-on{
+  color:#8ff0d6;
+  background:rgba(73,214,176,.14);
+  box-shadow:inset 0 0 0 1px rgba(73,214,176,.42);
+}
+#ct-quick.is-on:hover{background:rgba(73,214,176,.2)}
+html[data-theme="light"] #ct-quick.is-on{
+  color:#0d6a55;background:rgba(30,170,135,.13);
+  box-shadow:inset 0 0 0 1px rgba(30,170,135,.38);
+}
+
+/* 右键菜单顶部的小标题（只在快捷移动的预设菜单里出现）：
+   「快捷移动 · 当前文件夹」，一眼知道点下去是往哪儿搬。 */
+.ctx-tip{
+  padding:5px 16px 7px;
+  font-size:10.5px;letter-spacing:.4px;
+  color:var(--muted);
+  border-bottom:1px solid rgba(255,255,255,.06);
+  margin-bottom:3px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.ctx-tip.hidden{display:none}
+html[data-theme="light"] .ctx-tip{border-bottom-color:rgba(20,24,35,.08)}
+
+/* ---------------------------------------------------------------- 预设编辑器 */
+.qm-pop{
+  position:fixed;inset:0;z-index:78;
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(8,10,14,.52);
+  animation:qm-fade 140ms ease-out;
+}
+.qm-pop.hidden{display:none}
+@keyframes qm-fade{from{opacity:0}to{opacity:1}}
+
+.qm-box{
+  width:min(430px,90vw);max-height:min(520px,80vh);
+  display:flex;flex-direction:column;
+  background:linear-gradient(180deg,#242936 0%,#1e222c 100%);
+  color:var(--text);
+  border:1px solid rgba(255,255,255,.11);
+  border-radius:10px;
+  box-shadow:0 24px 64px rgba(0,0,0,.62), 0 1px 0 rgba(255,255,255,.06) inset;
+  overflow:hidden;
+  animation:qm-in 150ms cubic-bezier(.2,.7,.3,1);
+}
+@keyframes qm-in{from{opacity:0;transform:translateY(6px) scale(.985)}to{opacity:1;transform:none}}
+html[data-theme="light"] .qm-box{
+  background:linear-gradient(180deg,#fbfcfe 0%,#f3f5f9 100%);
+  border-color:rgba(20,24,35,.14);
+  box-shadow:0 24px 60px rgba(24,32,52,.22);
+}
+
+.qm-head{
+  display:flex;align-items:center;gap:9px;flex:none;
+  height:50px;padding:0 10px 0 18px;
+  border-bottom:1px solid rgba(255,255,255,.07);
+}
+html[data-theme="light"] .qm-head{border-bottom-color:rgba(20,24,35,.09)}
+.qm-title{font-size:15px;font-weight:600;letter-spacing:.3px;flex:none}
+.qm-sub{
+  font-size:11.5px;color:#c7d0e2;
+  background:rgba(255,255,255,.08);border-radius:4px;
+  padding:2px 7px;line-height:1.5;margin-right:auto;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;
+}
+html[data-theme="light"] .qm-sub{color:#42506a;background:rgba(20,24,35,.07)}
+.qm-x{
+  width:28px;height:28px;flex:none;padding:0;
+  background:transparent;border:0;border-radius:6px;color:var(--muted);
+  font-size:13px;line-height:28px;cursor:pointer;
+}
+.qm-x:hover{color:var(--text);background:rgba(255,255,255,.09)}
+html[data-theme="light"] .qm-x:hover{background:rgba(20,24,35,.07)}
+
+.qm-list{
+  flex:1 1 auto;min-height:72px;overflow-y:auto;
+  padding:8px 10px;
+  scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent;
+}
+.qm-list::-webkit-scrollbar{width:10px}
+.qm-list::-webkit-scrollbar-track{background:transparent}
+.qm-list::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:5px;border:2px solid transparent;background-clip:padding-box}
+
+/* 一条预设：图标 + 名字 + 路径 + 右侧「删除」。
+   删除默认只是淡字，悬停才染红 —— 平时不抢视线，误点率也低。 */
+.qm-row{
+  display:flex;align-items:center;gap:8px;
+  padding:7px 8px 7px 9px;margin:1px 0;
+  border-radius:7px;
+}
+.qm-row:hover{background:rgba(255,255,255,.05)}
+html[data-theme="light"] .qm-row:hover{background:rgba(20,24,35,.045)}
+.qm-row-ico{display:inline-flex;flex:none;color:#8ff0d6;opacity:.9}
+html[data-theme="light"] .qm-row-ico{color:#0f8a6d}
+.qm-row-ico svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;
+  stroke-linecap:round;stroke-linejoin:round}
+.qm-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
+.qm-name{font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qm-path{font-size:10.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qm-del{
+  flex:none;height:24px;padding:0 8px;
+  background:transparent;border:1px solid transparent;border-radius:5px;
+  color:var(--muted);font-size:11.5px;cursor:pointer;
+  transition:color 120ms linear,background 120ms linear,border-color 120ms linear;
+}
+.qm-del:hover{color:#ff8d8d;background:rgba(255,92,92,.1);border-color:rgba(255,92,92,.28)}
+html[data-theme="light"] .qm-del:hover{color:#c02a2a;background:rgba(210,40,40,.08);border-color:rgba(210,40,40,.24)}
+
+/* 「含子文件夹」开关：一枚小胶囊。关＝细描边的灰字（只属于本层），
+   开＝青绿填充（这一层和它下面所有层都能用），和顶栏「快捷移动」亮着时同一套色，
+   扫一眼就知道哪些是会被子层继承的。 */
+.qm-deep{
+  flex:none;height:23px;padding:0 9px;margin-left:2px;
+  background:transparent;border:1px solid rgba(255,255,255,.14);border-radius:12px;
+  color:var(--muted);font-size:10.5px;line-height:21px;white-space:nowrap;cursor:pointer;
+  transition:color 120ms linear,background 120ms linear,border-color 120ms linear;
+}
+.qm-deep:hover{color:var(--text);border-color:rgba(255,255,255,.28)}
+.qm-deep.is-on{
+  color:#8ff0d6;background:rgba(73,214,176,.16);
+  border-color:rgba(73,214,176,.5);font-weight:600;
+}
+.qm-deep.is-on:hover{background:rgba(73,214,176,.24)}
+html[data-theme="light"] .qm-deep{color:#5a6478;border-color:rgba(20,24,35,.16)}
+html[data-theme="light"] .qm-deep:hover{color:#1d2433;border-color:rgba(20,24,35,.3)}
+html[data-theme="light"] .qm-deep.is-on{color:#fff;background:#1f9c7c;border-color:#1f9c7c}
+html[data-theme="light"] .qm-deep.is-on:hover{background:#25ad8a;border-color:#25ad8a}
+
+/* 上层沿用来的那一组：只读、压暗一档，和本层可编辑的行分开看 */
+.qm-sec{
+  padding:11px 9px 2px;margin-top:6px;
+  border-top:1px solid rgba(255,255,255,.07);
+  font-size:10.5px;letter-spacing:.3px;color:var(--muted);
+}
+html[data-theme="light"] .qm-sec{border-top-color:rgba(20,24,35,.09)}
+.qm-row.is-inherit{opacity:.62}
+.qm-row.is-inherit:hover{background:transparent}
+.qm-row.is-inherit .qm-row-ico{opacity:.55}
+
+/* 空态：说清楚「为什么空」和「下一步点哪」 */
+.qm-none{padding:26px 14px;text-align:center;font-size:12px;color:var(--muted);line-height:1.75}
+.qm-none b{display:block;color:var(--text);font-weight:600;font-size:12.5px;margin-bottom:4px}
+
+.qm-foot{
+  display:flex;align-items:center;gap:9px;flex:none;
+  padding:11px 14px;
+  border-top:1px solid rgba(255,255,255,.07);
+  background:rgba(0,0,0,.14);
+}
+html[data-theme="light"] .qm-foot{border-top-color:rgba(20,24,35,.09);background:rgba(20,24,35,.02)}
+.qm-hint{flex:1 1 auto;min-width:0;font-size:11.5px;color:var(--muted);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qm-btn{
+  height:30px;padding:0 14px;flex:none;
+  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.14);
+  border-radius:6px;color:var(--text);font-size:12.5px;cursor:pointer;
+  transition:background 120ms linear,border-color 120ms linear;
+}
+.qm-btn:hover{background:rgba(255,255,255,.11)}
+html[data-theme="light"] .qm-btn{background:#fff;border-color:rgba(20,24,35,.16)}
+html[data-theme="light"] .qm-btn:hover{background:#f5f7fb}
+.qm-btn.primary{background:#1f9c7c;border-color:#1f9c7c;color:#fff}
+.qm-btn.primary:hover{background:#25ad8a;border-color:#25ad8a}

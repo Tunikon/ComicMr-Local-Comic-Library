@@ -51,6 +51,14 @@
     notifySelect({ source: 'toggle' });
   };
 
+  // 只清空勾选、不退出多选模式：指定排序退出时用它把编辑态的选择收干净
+  CM.clearSel = function () {
+    if (!on) return;
+    sel.clear();
+    paintCards();
+    notifySelect({ source: 'clear' });
+  };
+
   CM.setSelectMode = function (v) {
     on = !!v;
     // 退出多选态时顺手把正在拖的选择框收掉（扫选状态见本文件下半段）

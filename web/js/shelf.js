@@ -105,7 +105,7 @@
     // 回收站的卡：封面上角一块黑色楔形，写「距离自动清理还剩多少时间」（只到天 / 小时）；
     // data-at / data-keep 留给页面停着时的每分钟校正（见下面的 setInterval）。
     const age = (n.trash && n.at)
-      ? `<span class="cover-age" data-at="${Number(n.at) || 0}" data-keep="${Number(n.keepDays) || 7}"><span class="cover-age-t">${CM.esc(CM.trashLeft(n.at, n.keepDays))}</span></span>`
+      ? `<span class="cover-age" data-at="${Number(n.at) || 0}" data-keep="${Number(n.keepDays) || 3}"><span class="cover-age-t">${CM.esc(CM.trashLeft(n.at, n.keepDays))}</span></span>`
       : '';
     return `<div class="card${marked}"${cardVars} data-id="${CM.esc(id)}" tabindex="0" role="button" `
          + `title="${CM.esc(title)}${tip ? ' · ' + tip : ''}">`
@@ -258,7 +258,7 @@
         children: [], hasPages: true, pageCount: b.pageCount || 0,
         added: b.added || 0, daysLeft: b.daysLeft, cover: null, parent: null,
         // 删除时间 + 保留天数（后端 /api/trash/books 的 at / keepDays）：封条写「还剩多久自动清理」。
-        at: b.at || 0, keepDays: b.keepDays || 7,
+        at: b.at || 0, keepDays: b.keepDays || 3,
         op: b.op, bkey: b.key.split(':').slice(1).join(':'),
         thumb: b.hasCover
           ? '/api/trash/cover?op=' + encodeURIComponent(b.op)
@@ -536,6 +536,9 @@
       : (CM.READING ? ((CM.READ_CUR || 'root') === 'root' ? '还没有读到一半的书' : '这一层没有在读的书')
       : (CM.SEARCH ? '这里（含子文件夹）没有匹配的文件夹或书名' : '这一层没有内容')));
     $('#grid').innerHTML = ids.map(CM.cardHtml).join('');
+    // ≥400 张的超长列表给网格打标，交给 card.css 让屏外卡片跳过布局与绘制
+    // （content-visibility:auto）。小层完全不走这条路径，渲染 / FLIP / 搜索定位与原来一致。
+    $('#grid').classList.toggle('is-big', ids.length >= 400);
     $$('#grid .card').forEach(c => {
       // 点卡片 = 进入下一层（文件夹）或直接开读（书 / 散图册）；多选态已删除。
       // 先播按压：封面往里缩；书卡再让灰框渐变成蓝色，然后才真正进入。
@@ -825,7 +828,7 @@
     }
     return CTX_BASE.concat(mid, CTX_TAIL);
   }
-  let ctxOn = false, ctxId = null, ctxCard = null, ctxMulti = false;
+  let ctxOn = false, ctxId = null, ctxCard = null, ctxMulti = false, ctxPick = null;
 
   // 右键时给被点的卡片把灰框点亮成蓝框；菜单收起（点空白 / Esc / 滚动 / 选了一项）再还原。
   // is-ctx-danger 是「鼠标停在删除项上」时的附加态：同一圈框由蓝转红。
@@ -841,12 +844,16 @@
     const m = $('#ctx-menu');
     if (m) m.classList.add('hidden');
     setCtxCard(null);
-    ctxOn = false; ctxId = null; ctxMulti = false;
+    ctxOn = false; ctxId = null; ctxMulti = false; ctxPick = null;
+  };
+
+  // 「快捷移动」这类要接管右键的模块，复用同一套菜单：位置、蓝框、收起时机都走这里
+  CM.openCoverCtx = function (x, y, id, card, opts) {
+    return openCoverCtx(x, y, id, card, opts);
   };
 
   // 右键对象可能是「一册书」也可能是「文件夹」：文件夹按整棵子树一起改进度
-  function progressTargets(id) {
-    const nodes = CM.TREE.nodes, n = nodes[id];
+  function progressTargets(id) {    const nodes = CM.TREE.nodes, n = nodes[id];
     if (!n) return [];
     if (n.hasPages) return [n];
     const out = [];
@@ -1084,9 +1091,15 @@
     // 回收站不弹封面右键菜单：那里的动作只有「恢复」，已经挪进顶栏的多选里
     // （勾一本或几本 → 顶栏「恢复」），右键菜单只属于书架 / 当前阅读的五项。
     // 多选菜单（ctxMulti）复用的是单张菜单最上面那两项，标签与单张完全相同。
-    const items = ctxMulti ? CTX_BASE : ctxItemsFor(id);
-    m.innerHTML = items.map(([v, t, danger]) =>
-      `<button class="ct-menu-item${danger ? ' is-danger' : ''}" data-v="${v}" role="menuitem">${CM.esc(t)}</button>`).join('');
+    // opts.items / opts.onPick：给「快捷移动」这类接管右键的模块留的口子 —— 自己给项、
+    // 自己接管点击，弹出位置 / 蓝框 / 收起时机仍走这一套，不必另造一个菜单容器。
+    ctxPick = (opts && typeof opts.onPick === 'function') ? opts.onPick : null;
+    const items = (opts && opts.items) || (ctxMulti ? CTX_BASE : ctxItemsFor(id));
+    m.innerHTML = '<div class="ctx-tip hidden"></div>' + items.map(([v, t, danger, hint]) =>
+      `<button class="ct-menu-item${danger ? ' is-danger' : ''}" data-v="${CM.esc(v)}"${hint ? ` title="${CM.esc(hint)}"` : ''} role="menuitem">${CM.esc(t)}</button>`).join('');
+    const tip = m.querySelector('.ctx-tip');
+    if (tip && opts && opts.tip) { tip.textContent = opts.tip; tip.classList.remove('hidden'); }
+    else if (tip) tip.remove();
     // 「删除」这一项在菜单里和其它四项长得一样，危险感画在**被右键的那张卡的灰框**上：
     // 鼠标停上去 / 按下去 → 整圈由蓝转红；移开、松手离项就退回蓝框。
     const danger = m.querySelector('.ct-menu-item.is-danger');
@@ -1168,7 +1181,9 @@
         if (!item) return;
         const v = item.dataset.v, id = ctxId, multi = ctxMulti;
         const selIds = multi && CM.selectIds ? CM.selectIds() : [];
+        const pick = ctxPick;            // 自定义菜单的接管者（快捷移动），先拿住再关菜单
         CM.closeCoverCtx();
+        if (pick) { pick(v, id); return; }
         if (multi) {
           // 批量：作用于右键那一刻勾中的全部卡片（菜单开着时勾选集不会变，滚动会收菜单）
           if (v === 'read') CM.markProgressMany(selIds, true);

@@ -7,7 +7,7 @@
     · 只有自己管一份，才拿得到「原路径 + 批次 + 阅读进度」这些元数据，将来才能做
       「回收站页 → 恢复 / 彻底删除」，而不是只剩一堆不认得的文件名。
 
-落在哪：**软件数据根里** —— `<BASE>/ComicMrTrash/<批次 id>/<原名>`（开发版与打包版各自使用自己的数据根，
+落在哪：**软件数据根里** —— `<BASE>/ComicMrTrash/<批次 id>/<原名>`（开发版 `D:\\ComicMr`，
     打包版 `%APPDATA%\\comicmr`）。盘根上不再另开 `X:\\ComicMrTrash`；跨盘删除时是复制 + 删源，
     同盘是重命名。BASE 写不了（只读安装）才退回 `<DATA>/trash`。
     历史版本留下来的盘根回收站由 `migrate()` 在启动时整批搬进来并改写记账里的落点。
@@ -22,7 +22,7 @@
     from / to / 路径 / 名称，以及这些节点原来的阅读进度（按路径存，恢复时按新路径的
     short_id 重新算键）。恢复走 `restore()`：反序搬回，原位置父目录没了就列进 fails。
 
-保留期：删除后**保留 7 天**（`config.TRASH_KEEP_DAYS`）。超过期限的批次在下次打开
+保留期：删除后**保留 3 天（72 小时）**（`config.TRASH_KEEP_DAYS`）。超过期限的批次在下次打开
     回收站、下次删除或 App 启动时由 `purge()` 直接**彻底删除**（rmtree 自己那份，
     不碰系统回收站），记录一并摘掉。
 """
@@ -41,7 +41,7 @@ JOURNAL_FILE = os.path.join(store_state.DATA, "trash.json")
 MAX_OPS = 200
 TRASH_DIR_NAME = config.TRASH_DIR_NAME        # 回收站目录名（放在软件数据根里，见 _trash_base）
 KEEP_DAYS = config.TRASH_KEEP_DAYS            # 删除后保留几天，过期自动彻底删掉
-# 回收站根：`<BASE>/ComicMrTrash`（开发版与打包版分别落在各自的数据根）
+# 回收站根：`<BASE>/ComicMrTrash`（开发版 D:\ComicMr、打包版 %APPDATA%\comicmr）
 TRASH_ROOT = os.path.join(store_state.BASE, TRASH_DIR_NAME)
 
 
@@ -105,7 +105,7 @@ def _ancestors(nid):
 def _trash_base(src=None):
     """回收站根：**软件数据目录内**（`<BASE>/ComicMrTrash`），不再往每个盘根另开一份。
 
-    BASE 就是程序自己那一份数据根：开发版与打包版分别使用各自的用户数据目录，
+    BASE 就是程序自己那一份数据根：开发版是 `D:\\ComicMr`，打包版是
     `%APPDATA%\\comicmr`。代价是删除跨盘时要复制一遍（库在 E:、程序在 D:/C: 时），
     换来的是「只占软件自己的目录」：盘根上不再出现 ComicMrTrash，卸载 / 迁移程序时
     回收站跟着一起走。BASE 写不了（极少数只读安装）才退回 `<DATA>/trash`。
@@ -118,7 +118,7 @@ def _trash_base(src=None):
         return os.path.join(store_state.DATA, "trash")
 
 
-# ------------------------------------------------------------------ 保留期（7 天）
+# ------------------------------------------------------------------ 保留期（3 天 = 72 小时）
 def _can_purge(to, root):
     """只允许删「回收站里自己那一批」：to 必须是 <root>/<批次 id>/<原名> 且 root 是登记过的回收站根。"""
     if not (to and root):
@@ -132,7 +132,7 @@ def _can_purge(to, root):
 
 
 def purge(days=None, now=None):
-    """把超过保留期（默认 7 天）的批次**彻底删掉**，并把记录摘掉。
+    """把超过保留期（默认 3 天 / 72 小时）的批次**彻底删掉**，并把记录摘掉。
 
     调用点：打开回收站（`list_books`）、再次删除（`trash`）、App 启动。
     只删 `<回收站根>/<批次 id>/` 这一层自己搬进去的东西（`_can_purge` 校验），
@@ -146,9 +146,15 @@ def purge(days=None, now=None):
     with store_state.LOCK:
         j = _load()
         keep, gone, gone_items = [], [], 0
+        rec_drop = 0                          # 只摘掉账本记录（已恢复、无文件可删）的条数
         for op in j["ops"]:
-            if op.get("restored") or (op.get("at") or 0) >= cut:
+            if (op.get("at") or 0) >= cut:
                 keep.append(op)
+                continue
+            if op.get("restored"):
+                # 已恢复的批次只剩一条账本记录（文件早搬回原处了）：过了保留期就一起摘掉，
+                # 账本里不该长期躺着和回收站无关的旧条目。只动 json，不碰磁盘。
+                rec_drop += 1
                 continue
             failed = False
             for it in (op.get("items") or []):
@@ -176,11 +182,12 @@ def purge(days=None, now=None):
                         pass
             gone.append(op["id"])
             gone_items += len(op.get("items") or [])
-        if gone:
+        if gone or rec_drop:
             j["ops"] = keep
             _save(j)
-    if gone:
-        print("trash purge: 到期彻底删除 %d 批" % len(gone), file=sys.stderr)
+    if gone or rec_drop:
+        print("trash purge: 到期彻底删除 %d 批（另摘掉 %d 条已恢复记录）"
+              % (len(gone), rec_drop), file=sys.stderr)
     return {"ok": True, "days": days, "n": len(gone), "items": gone_items}
 
 

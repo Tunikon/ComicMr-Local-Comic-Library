@@ -19,6 +19,7 @@
     aid 车号 / person 作者 / circle 社团 / hanhua 汉化组 / expo 展号 /
     work 作品 / title 标题
 """
+import copy
 import os
 import re
 import json
@@ -111,7 +112,8 @@ def _fmt_vol(m):
 
 
 def source_dir():
-    return getattr(config, "JMCOMIC_CACHE_DIR", "")
+    return getattr(config, "JMCOMIC_CACHE_DIR",
+                   r"D:\Github\JMComic-Crawler-Python\local\dist\cache")
 
 
 def _load_json(path):
@@ -188,12 +190,16 @@ def export_from_source():
             "verdict": len(vd), "field_dict": len(fd)}
 
 
-def cache():
+def cache(force=False):
+    # 会话期（begin_scan → end_scan）直接用读好的那份，不再 stat：
+    # 建树要切 8600 多次名字，每次都 getmtime 一遍结论缓存会多花一秒多。
+    if _SCAN["on"] and _SCAN["cache"] is not None:
+        return _SCAN["cache"]
     try:
         mtime = os.path.getmtime(CACHE_FILE)
     except OSError:
         return {}
-    if _CACHE["data"] is not None and _CACHE["mtime"] == mtime:
+    if not force and _CACHE["data"] is not None and _CACHE["mtime"] == mtime:
         return _CACHE["data"]
     try:
         with open(CACHE_FILE, "r", encoding="utf-8") as f:
@@ -257,14 +263,57 @@ def preset_name(name, multi=False, volume=True):
     return s if s and s != raw else None
 
 
+_CFG_CACHE = {"stamp": None, "cfg": None}
+_BUILD_CACHE = {}
+# 扫描会话：建树要对 5000 多个名字各算一次显示名，会话期内配置与结论缓存
+# 都只读一次、不再反复 stat 磁盘（两处 stat 各约 1.4 s）。
+_SCAN = {"on": False, "cfg": None, "cache": None}
+
+
+def begin_scan():
+    """一轮扫描开始：把配置和结论缓存各读一次，之后直到 end_scan 都不碰磁盘。"""
+    _SCAN["on"] = False
+    _SCAN["cfg"] = None
+    _SCAN["cache"] = None
+    _CFG_CACHE["cfg"] = None
+    _CFG_CACHE["stamp"] = None
+    _BUILD_CACHE.clear()
+    _SCAN["cfg"] = load_config()
+    _SCAN["cache"] = cache(force=True)
+    _SCAN["on"] = True
+
+
+def end_scan():
+    _SCAN["on"] = False
+    _SCAN["cfg"] = None
+    _SCAN["cache"] = None
+
+
+def _cfg_stamp():
+    """配置文件的指纹（mtime_ns + size）；读不到就是 None。"""
+    try:
+        st = os.stat(CONFIG_FILE)
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
 def load_config():
+    # 建树时 display_name 会对每个目录名各调一次 —— 5000 多个名字就是 5000 多次
+    # open + json.load，实测光读配置就要两秒多，而配置在整个建树期间通常没变过。
+    # 按「文件真的改过（mtime/size 变了）」缓存一份；save_config 写盘后指纹自然变化。
+    if _SCAN["on"] and _SCAN["cfg"] is not None:
+        return _SCAN["cfg"]
+    stamp = _cfg_stamp()
+    if _CFG_CACHE["cfg"] is not None and _CFG_CACHE["stamp"] == stamp:
+        return _CFG_CACHE["cfg"]
     try:
         with open(CONFIG_FILE, "r", encoding="utf-8") as f:
             cfg = json.load(f)
     except (OSError, ValueError):
-        return dict(DEFAULT_CONFIG)
+        cfg = dict(DEFAULT_CONFIG)
     if not isinstance(cfg, dict):
-        return dict(DEFAULT_CONFIG)
+        cfg = dict(DEFAULT_CONFIG)
     out = dict(DEFAULT_CONFIG)
     if "preset" in cfg:
         out["preset"] = bool(cfg["preset"])
@@ -276,12 +325,16 @@ def load_config():
     if isinstance(order, list):
         keep = [k for k in order if k in FIELDS]
         out["order"] = keep + [k for k in FIELDS if k not in keep]
+    _CFG_CACHE["cfg"] = out
+    _CFG_CACHE["stamp"] = stamp
+    _BUILD_CACHE.clear()          # 配置变了，按旧配置算出的名字全部作废
     return out
 
 
 def save_config(cfg):
     """前端浮层里的开关 / 排序落盘（字段名兼容 volume / preset）。"""
-    cur = load_config()
+    # 改的是副本：缓存里那份正被建树读着，不能就地改（deepcopy 只在配置真正变更时跑一次）
+    cur = copy.deepcopy(load_config())
     if isinstance(cfg, dict):
         if "volume" in cfg:
             cur["preset"] = bool(cfg["volume"])
@@ -304,8 +357,24 @@ def build(name, cfg=None, multi=False, jm_ok=True):
 
     multi   是否是「下面还有子项」的文件夹
     jm_ok   是否落在 config.JMCOMIC_SCOPE_DIR 范围内（范围外不套 JMComic 规则）
+
+    不传 cfg 时按（名字 + 两个开关 + 配置指纹）缓存结果：建树时同一层里
+    同名目录会出现多次，命中缓存就不用再切一遍字段、再拼一次名。
     """
-    cfg = cfg or load_config()
+    if cfg is not None:
+        return _build(name, cfg, multi, jm_ok)
+    cfg = load_config()
+    key = (name, multi, jm_ok, _CFG_CACHE["stamp"])
+    if key in _BUILD_CACHE:
+        return _BUILD_CACHE[key]
+    val = _build(name, cfg, multi, jm_ok)
+    if len(_BUILD_CACHE) >= 20000:
+        _BUILD_CACHE.clear()
+    _BUILD_CACHE[key] = val
+    return val
+
+
+def _build(name, cfg, multi=False, jm_ok=True):
     slots = split_fields(name)
 
     # ① 软件有判定结果 → 按配置拼；缺失字段就是不出现

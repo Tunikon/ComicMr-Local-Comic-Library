@@ -296,3 +296,16 @@ html[data-theme="light"] .card.is-hit-focus .card-outline{
 @media(max-width:640px){
   .grid{grid-template-columns:repeat(auto-fill,132px);gap:18px 12px}
 }
+
+/* ---------------------------------------------------------------- 超长列表：屏外卡片跳过绘制
+   一个文件夹里两千多本时，全部卡片都留在 DOM 里（跳转 / 多选 / 右键命中的都靠它们），
+   滚动时浏览器仍要为屏幕外那一两千张做层叠与绘制准备 —— 实测主线程占用 90%+、
+   单帧最长 40ms，「滑动一顿」就是从这来的。
+   只对 ≥400 张的网格（shelf.js 打的 .is-big）启用 content-visibility：屏外的卡
+   不参与布局与绘制，滚回来时按 contain-intrinsic-size 记住的真实高度直接定位，
+   滚动条长度不变。小文件夹一张都不受影响，渲染路径与原来完全一样。
+   --card-est-h 由 layout.js 按当前卡宽写（封面 2/3 + 文字区）。 */
+#grid.is-big .card{
+  content-visibility:auto;
+  contain-intrinsic-size:auto var(--card-est-h,301px);
+}

@@ -150,7 +150,7 @@ function renameMenuHtml() {
     +         '</button>'
     +       '</div></div>'
     +     '<div class="rm-fold' + (RM.jmAll ? '' : ' is-collapsed') + '" id="rm-fold-jm"><div class="rm-fold-in">'
-    +       '<div class="rm-row-desc">仅对设置中指定的目录及其子目录内的条目生效。</div>'
+    +       '<div class="rm-row-desc">仅对 E:\\ACGN资源\\本子 及其子目录内的条目生效。</div>'
     +       rmChecksHtml()
     +     '</div></div>'
     +   '</div>'

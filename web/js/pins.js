@@ -8,7 +8,7 @@
      · 在多选态点「指定排序」 → 自动把这一层已经锁定的项全部勾上，进入 pin-mode；
      · 之后点卡片 / 扫选，勾选顺序实时写回本层锁定列表，网格立即按新顺序重排；
        取消勾选也会实时把该项从锁定列表移除；全部取消 = 清空本层锁定；
-     · 再点一次「指定排序」退出 pin-mode，保留当前多选，恢复「移动到 / 恢复」等其他选中操作；
+     · 再点一次「指定排序」退出 pin-mode，同时清空当前所有勾选；
      · pin-mode 中按钮呼吸浅紫色（pins.css），其他批量动作暂时收起，避免误用。
 
    数据规则仍在 toolbar.js：
@@ -110,8 +110,10 @@
     pinMode = false;
     applying = false;
     paintMode();
-    // 保留当前多选：退出后「移动到 / 恢复」等按钮立即回来，可以接着用
-    if (!opts.silent) CM.toast('已退出指定排序，可继续使用其他选中操作');
+    // 退出编辑态就取消所有勾选，避免把「指定排序」时的选择带进普通多选操作。
+    // silent 来自退出多选本身：外层 setSelectMode(false) 会统一清空，这里不用重复。
+    if (!opts.silent && CM.clearSel) CM.clearSel();
+    if (!opts.silent) CM.toast('已退出指定排序，已取消所有选中');
   }
 
   CM.isPinMode = () => pinMode;

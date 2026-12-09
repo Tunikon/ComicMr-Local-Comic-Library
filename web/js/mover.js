@@ -288,10 +288,25 @@
     }
   }
 
-  async function openPanel() {
-    if (!CM.selectOn || !CM.selectOn()) { CM.toast('先进多选模式再移动'); return; }
-    selIds = CM.selectIds();
-    if (!selIds.length) { CM.toast('先选几项再移动'); return; }
+  /* 面板有两种来意：
+       · 正常「移动到」—— 目标搬的是当前多选勾中的那批；
+       · 「挑一个文件夹」—— 快捷移动的预设编辑器借它选目标，不搬书，只把选中的
+         文件夹 id / 名字回给回调（opts.pick + opts.onPick）。
+     两种来意共用同一棵文件夹树、同一套搜索与禁用规则，所以这里只分叉「谁来用结果」。 */
+  let picking = false, pickCb = null;
+
+  async function openPanel(opts) {
+    opts = opts || {};
+    picking = !!opts.pick;
+    pickCb = picking ? (opts.onPick || null) : null;
+
+    if (!picking) {
+      if (!CM.selectOn || !CM.selectOn()) { CM.toast('先进多选模式再移动'); return; }
+      selIds = CM.selectIds();
+      if (!selIds.length) { CM.toast('先选几项再移动'); return; }
+    } else {
+      selIds = [];                       // 挑目标时没有「选中项」，所有文件夹都可选
+    }
     if (!CM.TREE) { CM.toast('书库还没加载完'); return; }
 
     const disk = await loadDiskFolders();
@@ -299,7 +314,10 @@
     targetId = null;
     expanded = new Set();
     q.value = '';
-    sub.textContent = '已选 ' + selIds.length + ' 项';
+    $('#move-pop-title').textContent = picking ? '添加快捷移动预设' : '移动到';
+    sub.textContent = picking ? (opts.title || '选一个文件夹作为预设目标')
+                              : ('已选 ' + selIds.length + ' 项');
+    okBtn.textContent = picking ? '设为预设' : '移动到此处';
 
     const last = lastTargetId();
     if (last && folders[last] && !folders[last].reason) {
@@ -322,11 +340,22 @@
     targetId = null;
     folders = {};
     expanded = new Set();
+    picking = false;
+    pickCb = null;
   }
 
   /* ------------------------------------------------------------ 真搬 */
   async function doMove() {
     if (!targetId) return;
+    // 挑目标：不搬书，把「文件夹 id + 名字 + 面包屑」交回给预设编辑器
+    if (picking) {
+      const cb = pickCb, id = targetId;
+      const name = (folders[id] || {}).name || id;
+      const path = breadcrumb(id);
+      closePanel();
+      if (cb) cb(id, name, path);
+      return;
+    }
     okBtn.disabled = true;
     okBtn.textContent = '移动中…';
     const r = await CM.post('/api/move', { ids: selIds, target: targetId });
@@ -343,6 +372,11 @@
     CM.toast((r.title || ('已移动 ' + r.moved + ' 项'))
       + (skipped ? '（跳过 ' + skipped + ' 项）' : ''));
   }
+
+  // 给别的模块（快捷移动的预设编辑器）复用这棵文件夹树：只看不改，结果走回调
+  CM.pickFolder = function (opts) {
+    return openPanel(Object.assign({ pick: true }, opts || {}));
+  };
 
   /* ------------------------------------------------------------ 绑定 */
   const moveBtn = $('#ct-move');

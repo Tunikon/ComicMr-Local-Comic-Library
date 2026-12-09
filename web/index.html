@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="/css/toolbar.css">
 <link rel="stylesheet" href="/css/move.css">
 <link rel="stylesheet" href="/css/pins.css">
+<link rel="stylesheet" href="/css/quick-move.css">
 <link rel="stylesheet" href="/css/roots.css">
 <link rel="stylesheet" href="/css/settings.css">
 <link rel="stylesheet" href="/css/cursor.css">
@@ -137,6 +138,19 @@
         <button class="ct-btn ct-btn-icon" id="ct-full" aria-label="全屏">
           <span class="ct-ico"><svg viewBox="0 0 20 20" width="22" height="22" aria-hidden="true"><path id="ct-full-path" d="M3.5 7.5V3.5h4M16.5 7.5V3.5h-4M3.5 12.5v4h4M16.5 12.5v4h-4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         </button>
+        <!-- 快捷移动：把「多选 → 移动到 → 选文件夹」压成一次右键。
+             多选态里点它进入，之后它自己活着 —— 返回上一级、进阅读器再回来都不退出；
+             该状态下右键封面只出「当前文件夹的预设」列表，点一条就搬过去，
+             再点这颗才退出。预设按文件夹各存一份，关软件不删（状态本身不跨重启）。
+             实现全在 js/quick-move.js，样式在 quick-move.css。 -->
+        <button class="ct-btn" id="ct-quick" aria-label="快捷移动" aria-pressed="false" title="快捷移动">
+          <span class="ct-ico"><svg viewBox="0 0 20 20" width="22" height="22" aria-hidden="true"><path d="M11.6 2.4 5.2 11.2h3.9L8.1 17.6l6.7-9.1h-4z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></span>
+          <span class="ct-text">快捷移动</span>
+        </button>
+        <button class="ct-btn" id="ct-quick-edit" aria-label="编辑快捷移动预设" title="编辑当前文件夹的预设">
+          <span class="ct-ico"><svg viewBox="0 0 20 20" width="22" height="22" aria-hidden="true"><path d="M3 5.6h14M3 10h14M3 14.4h14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="7.4" cy="5.6" r="1.7" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="13" cy="10" r="1.7" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="8.4" cy="14.4" r="1.7" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></span>
+          <span class="ct-text">预设</span>
+        </button>
         <!-- 多选态专用：把选中的卡片搬到别的文件夹（只在这时出现，图标 + 文字）。
              「排序 / 筛选 / 全屏」在多选态里已收起（见 toolbar.css 的 body.select-mode 段），
              这一格就落在它们原来的位置上。点击 → 打开文件夹选择面板（js/mover.js）。 -->
@@ -200,7 +214,7 @@
         <div class="rb-list" id="rb-list"></div>
         <div class="rb-menu hidden" id="rb-menu" role="menu"></div>
         <div class="rb-foot">
-          <input class="rb-manual" id="rb-manual" placeholder="或直接粘贴完整路径，例如 D:\漫画" autocomplete="off" spellcheck="false">
+          <input class="rb-manual" id="rb-manual" placeholder="或直接粘贴完整路径，例如 E:\漫画" autocomplete="off" spellcheck="false">
           <button class="rb-manual-add" id="rb-manual-add">添加</button>
         </div>
       </div>
@@ -348,6 +362,24 @@
   </div>
 </div>
 
+<!-- 快捷移动的预设编辑器（js/quick-move.js）。只在 quick-move-mode 里由顶栏「预设」
+     或右键菜单底部的「编辑预设…」打开；列表只显示**当前这一层**的预设。 -->
+<div class="qm-pop hidden" id="qm-pop" role="dialog" aria-modal="true" aria-labelledby="qm-title">
+  <div class="qm-box">
+    <div class="qm-head">
+      <span class="qm-title" id="qm-title">快捷移动 · 预设</span>
+      <span class="qm-sub" id="qm-sub"></span>
+      <button class="qm-x" id="qm-close" aria-label="关闭">✕</button>
+    </div>
+    <div class="qm-list" id="qm-list"></div>
+    <div class="qm-foot">
+      <span class="qm-hint">含子文件夹＝子层也能用</span>
+      <button class="qm-btn" id="qm-add">添加预设文件夹</button>
+      <button class="qm-btn primary" id="qm-done">完成</button>
+    </div>
+  </div>
+</div>
+
 <script src="/js/navspin.js"></script>
 <script src="/js/core.js"></script>
 <script src="/js/scrollbar.js"></script>
@@ -376,6 +408,9 @@
 <!-- mover.js 要排在 select-mode.js 之后：多选「移动到」要用 CM.selectIds / CM.clearSelect -->
 <script src="/js/mover.js"></script>
 <script src="/js/pins.js"></script>
+<!-- quick-move.js 排在最后一批：要用 shelf.js 的右键菜单口子（CM.openCoverCtx）、
+     mover.js 的文件夹选择器（CM.pickFolder）、toolbar.js 的按层 localStorage 口径 -->
+<script src="/js/quick-move.js"></script>
 <!-- 最后加载：它要包住 shelf.js 的 CM.render，等首屏画完再把启动幕布撤掉 -->
 <script src="/js/boot.js"></script>
 </body>

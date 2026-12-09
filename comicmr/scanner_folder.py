@@ -18,7 +18,7 @@ import time
 
 import config
 from . import (store_state, store_roots, util_common, reader_image, reader_epub,
-               store_covers, store_rename, store_gc)
+               store_covers, store_rename, store_gc, store_jmcomic)
 from .scanner_stamp import save_stamp   # 建树末尾写一份 mtime 快照给增量重扫用
 
 
@@ -164,7 +164,17 @@ def _root_entries(lib_root, parent):
 
 def build_tree(prev=None):
     """重建整棵树。``prev`` = 重建前的节点签名（见 store_rename）：只有增量重扫
-    已经删过一部分节点时才需要外面传进来；否则这里自己拍/自己读上次落盘的快照。"""
+    已经删过一部分节点时才需要外面传进来；否则这里自己拍/自己读上次落盘的快照。
+
+    整轮扫描（含 5000 多个显示名）只用一份配置与结论缓存，开扫前后各开关一次会话。"""
+    store_jmcomic.begin_scan()
+    try:
+        return _build_tree(prev)
+    finally:
+        store_jmcomic.end_scan()
+
+
+def _build_tree(prev=None):
     prev = store_rename.before() if prev is None else prev
     store_state.PAGES.clear()
     store_state.NODES.clear()
@@ -225,6 +235,14 @@ def refresh_names():
         folder（有子项）→ 多本
         ``__self``（文件夹自带散图那张卡）与「书库」根节点 → 名字固定，不参与
     """
+    store_jmcomic.begin_scan()      # 5000 多个名字共用一份配置，别逐个读盘
+    try:
+        return _refresh_names()
+    finally:
+        store_jmcomic.end_scan()
+
+
+def _refresh_names():
     changed = 0
     for nid, node in store_state.NODES.items():
         kind = node.get("kind")

@@ -235,6 +235,9 @@
       document.documentElement.style.setProperty('--grid-gap', gap.toFixed(2) + 'px');
       grid.style.gridTemplateColumns = 'repeat(' + cols + ', ' + cardW + 'px)';
       grid.style.columnGap = gap.toFixed(2) + 'px';
+      // 卡片高度（封面 2/3 + 文字区 61px），给 card.css 的 contain-intrinsic-size 用：
+      // 超长列表里屏外的卡片按这个高度占位，滚动条长度与真实排版一致。
+      grid.style.setProperty('--card-est-h', Math.round(cardW * 1.5 + 61) + 'px');
     };
     CM.fitCardGaps();
     const shelfWrap = $('#shelf-wrap');

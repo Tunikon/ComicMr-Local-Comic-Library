@@ -10,48 +10,77 @@ ComicMr 配置 —— 唯一需要手工修改的文件。
     config.py                    本文件：唯一需要手改的配置
     electron/
       main.js                    桌面外壳：窗口 / 拉起后端 / 全屏 IPC / 日志
-      preload.js                 页面能拿到的 window.api（全屏开关）
+      preload.js                 页面能拿到的 window.api（全屏开关 / 版本号）
+      pages/loading.html         开屏页（后端没起来时先显示，扫完再切首页）
+      pages/error.html           后端超时没起来的错误页
+      tools/patch-icon.js        打包后给 exe 换图标
+      tools/stash-dist.js        打包前把上一个 dist 归档到 _trash
     comicmr/
       store_state.py             路径常量 + 进程内状态（页表 / 目录树 / 锁）
-      store_progress.py          阅读进度读写（data/progress.json）；读-改-写整体加锁，防密集翻页并发写坏临时文件
+      store_progress.py          阅读进度读写（data/progress.json）
       store_roots.py             库根目录增删 + 持久化（data/roots.json）
+      store_covers.py            封面口径：设为封面 / 重载封面（data/covers.json）
+      store_jmcomic.py           JMComic 字段缓存 / 书名切分 / 按配置拼名
+      store_rename.py            改名识别：路径变了但实体没变时迁移持久记录
+      store_gc.py                失效数据与缓存自动清理（无接口、无界面）
+      reader_image.py            图片字节 / 缩略图（2:3 裁切铺满）/ 页 id 注册
+      reader_pages.py            页面几何：像素尺寸 + 内容包围盒（自动探边）
       reader_epub.py             EPUB 解析 + 页索引缓存
-      reader_image.py            图片字节 / 缩略图（2:3 裁切铺满、无黑边）/ 页 id 注册
-      scanner_folder.py          目录树扫描：文件夹 → 节点（附带真实路径 path / 添加日期 added）+ 只重算标题
-      scanner_stamp.py           目录 mtime 快照（判「书库有没有变」的底层，只 stat 目录）
-      scanner_refresh.py         增量重扫：按快照差异只重建变化目录那一棵子树
+      scanner_folder.py          目录树扫描：文件夹 → 节点（path / added）+ 只重算标题
+      scanner_refresh.py         增量重扫：只重建变化目录那棵子树
+      scanner_stamp.py           目录 mtime 快照（判「书库有没有变」）
       scanner_browse.py          文件夹选择器：列磁盘 / 子文件夹
-      server_http.py             HTTP 接口 + 静态资源 + /api/reveal 打开资源管理器
+      server_http.py             HTTP 接口 + 静态资源 + /api/reveal
+      mover.py                   多选「移动到」：搬文件夹 / 散图 / epub
+      trash.py                   自建回收站：删除 / 恢复 / 到期清理（默认 3 天）
       util_common.py             通用工具：排序 / 哈希 / MIME / 标题清洗
-      util_reveal.py             打开资源管理器窗口并把它前置（绕过 Windows 前台锁）
+      util_reveal.py             打开资源管理器并把它前置（绕过 Windows 前台锁）
     web/
-      index.html                 页面骨架
-      style.css                  基础样式：主题 / 通用组件 / 抽屉
-      style_layout.css           左右分栏骨架：☰ 恒为正方形 / 功能按钮同尺寸正方形透明底 / 选中项淡红 / 展开仅为显示名字的覆盖浮层；【常驻左栏】书架 / 阅读 / 面板之上都在（z-index 62），书架六格与阅读六格同位替换、列底固定「全屏 / 设置」，阅读态只淡入淡出不位移；按钮大小与颜色在文件顶部 :root（--nav-size）
-      style_toolbar.css          顶部 48px 横栏（与 ☰ 同高）+ 四组紧贴且末组贴右边缘的功能 + 顶栏内多选操作栏 + 横栏下拉菜单（横栏下直接是卡片网格）
-      style_card.css             封面卡片外观：直角矩形封面 / 无底板平贴 / 固定文字区 / 标题两行截断 / 纯矩形等距灰框
-      style_stack.css            多本文件夹顶部的纯色「书堆」层叠外观（坐在封面顶边）
-      style_tilt.css             长按四角的整卡倾斜 + 禁止拖出图片
-      style_backdrop.css         书架页级虚化背景 + 暗色遮罩
-      style_reader.css           阅读器：48px 纯黑顶栏六按钮（从 48px 处起画，左上红 ☰ 由常驻左栏提供）/ 62px 暗红进度条 / 透明暗化遮罩（透出漫画页）/ 常驻中央信息层 / 单击二态显隐（顶栏原路往上、底栏原路往下）
-      style_reader_menu.css      顶栏两个下拉菜单：适应宽高 3 项 / 单双页 4 项，#2b2b2b 直角、每项 34px、按按钮中心居中
-      style_cursor.css           全界面鼠标指针统一收口：一律默认箭头，不出现手型
-      style_motion.css           交互动效收口：按钮按压「颜色加深」（不做缩放）+ 界面切换按 Fluent 口径分开「进场 Decelerate / 退场 Accelerate」
-      js/ui_core.js              全局状态 + 通用函数
-      js/ui_thumb.js             缩略图 URL 唯一生成入口（带缓存版本号，防旧图滞留）
-      js/ui_shelf.js             书架浏览：卡片 DOM / 封面网格 / 逐级进入 / 重扫（面包屑、统计、搜索行已删）
-      js/ui_stack.js             多本文件夹「书堆」判定与层叠 HTML 生成
-      js/ui_title.js             卡片文字文案：标题下一行灰色小字（未读 / 页数 / 册数）
-      js/ui_tilt.js              长按四角倾斜 + 拦截图片拖拽
-      js/ui_reader.js            阅读器主体：翻页 / 单双页配对 / 适应方式 / 进度；进出阅读器给 body 加去 reading（常驻左栏据此换班）
-      js/ui_reader_bar.js        进度条 + 常驻中央信息层 + 单击二态切换（不依赖鼠标移动 / 超时）
-      js/ui_reader_menu.js       顶栏三个功能：适应宽高菜单 / 单双页菜单（四项带同款内联 SVG 细线图标，绝不用字符当图标）/ 日本漫画模式蓝块与阅读方向
-      js/ui_roots.js             库目录：选文件夹 / 添加 / 移除 / 重扫
-      js/ui_keys.js              全局键盘规则（方向键单独可测）
-      js/ui_backdrop.js          书架背景：当前层第一张封面虚化铺底
-      js/ui_layout.js            功能栏交互：☰ 整块红色热区 / 展开收起只显示名字 / 按钮选中态互斥 / 回首页
-      js/ui_toolbar.js           右上角四功能 + 三个菜单（左两组居中、更多贴右边缘）+ 顶栏多选操作 + 最近阅读
-      js/ui_panels.js            设置抽屉 / 主题 / 规则 / 启动入口
+      index.html                 页面骨架（模块加载顺序写在这里）
+      css/base.css               主题变量 + 通用组件
+      css/layout.css             左右分栏骨架：☰ / 常驻左栏 / 三块内容区
+      css/toolbar.css            顶部 48px 横栏 + 多选操作栏 + 下拉菜单
+      css/card.css               封面卡片外观：直角封面 / 固定文字区 / 灰框
+      css/stack.css              多本文件夹顶部的「书堆」层叠
+      css/tilt.css               长按四角的整卡倾斜
+      css/backdrop.css           书架页级背景（默认纯色，可手动指定一册封面）
+      css/boot.css               启动幕布（和壳的 loading.html 接缝）
+      css/motion.css             交互动效收口（Fluent 的进场 / 退场口径）
+      css/cursor.css             鼠标指针统一收口
+      css/reader.css             阅读器：顶栏 / 进度条 / 中央信息层
+      css/reader-menu.css        阅读器顶栏的下拉菜单
+      css/roots.css              资源库页
+      css/settings.css           设置页
+      css/move.css               多选的「移动到」面板
+      css/quick-move.css         「快捷移动」右键面板
+      css/pins.css               「指定排序」（锁定顺序）的外观
+      js/core.js                 全局状态 + 通用函数（window.CM 唯一出口）
+      js/shelf.js                书架浏览：封面网格 / 逐级进入 / 封面右键菜单
+      js/card.js                 卡片外观四件：封面 URL / 文字区 / 书堆 / 四角倾斜
+      js/toolbar.js              顶栏四功能 + 三个菜单 + 排序 / 筛选规则
+      js/quick-move.js           「快捷移动」：右键直接把封面搬到预设文件夹
+      js/pins.js                 「指定排序」的界面部分
+      js/select-mode.js          多选态：勾选 / 扫选 / 批量动作
+      js/mover.js                多选的「移动到」面板
+      js/rename-menu.js          设置页「智能重命名」浮层 + 配置落盘
+      js/settings.js             设置页
+      js/roots.js                资源库页（添加 / 移除 / 重扫）
+      js/keys.js                 全局键盘规则（键位来自设置里的 keymap）
+      js/layout.js               左栏 / ☰ 交互 / 全屏
+      js/navspin.js              左栏「书架首页」取数据时的转圈
+      js/backdrop.js             书架背景
+      js/scrollbar.js            三块内容区共用的覆盖式滚动条
+      js/scroll.js               阅读器连续滚动模式
+      js/boot.js                 启动幕布收尾
+      js/chrome.js               系统标题栏配色同步
+      js/flip.js                 全屏转场（FLIP 共享元素）
+      js/reader.js               阅读器主体：开合 / 单双页配对 / 适应方式 / 进度
+      js/reader-turn.js          翻页：双舞台平移 / 瞬时换屏
+      js/reader-load.js          阅读页加载 / 画布铺设
+      js/reader-preload.js       翻页的原图预算式预解码
+      js/reader-bar.js           进度条 + 中央信息层 + 单击二显隐
+      js/reader-menu.js          阅读器顶栏的菜单开关
+      js/reader-curtain.js       开书过渡：幕布压黑 → 封面飞到中央
 
 【结构策略】目录树本身就是全部结构，绝不参考 Kavita 的「作品 / 章节」语义：
     每个文件夹 = 一张封面卡片，点进去还是一层封面卡片，
@@ -65,31 +94,36 @@ import os
 # 之后所有库根都由界面「资源库」页增删，存在 data/roots.json 里；
 # 改这里不会覆盖用户已经选好的目录，删空库根也不会被重新填回来。
 # 纯本地路径，可以写多个；不支持云盘 / 网络位置
-DEFAULT_ROOTS = []
+DEFAULT_ROOTS = [
+    r"E:\ACGN资源\本子\1A-收藏\2-二创\碧藍航線",   # 散图 WebP 库
+    r"E:\ACGN资源\漫画",                          # 一卷一个 EPUB 的漫画库
+]
 
 # 顶层是否把「库根文件夹」本身也显示成一张封面卡片。
-# False（当前口径）= 主界面直接平铺库根里的内容：添加漫画库之后，
+# False（当前口径）= 主界面直接平铺库根里的内容：添加 E:\ACGN资源\漫画 之后，
 #                   首页看到的是这个文件夹内部的书 / 子文件夹，而不是「漫画」这张卡片；
 #                   之后每一层都是这样逐级展开，库根本身只是扫描起点。
-# True  = 严格按文件夹结构：书架 → 库根 / 子文件夹 → 各自的目录
+# True  = 严格按文件夹结构：书架 → 碧藍航線 / 漫画 → 各自的目录
 SHOW_LIBRARY_ROOTS = False
 
 # 没有任何子项、也没有图片的空文件夹是否隐藏
 HIDE_EMPTY_FOLDERS = True
 
 # 精确匹配的文件夹名 / 文件名，扫描时跳过
-# ComicMrTrash 是 App 自建回收站在**盘根**上的目录名（见 comicmr/trash.py）：
-# 正常它不在任何库根里，扫描本来也碰不到；万一有人把整个盘根加成库根，
-# 这里兜一道，避免回收站被当成漫画扫进书架。
+# ComicMrTrash 是自建回收站的目录名，固定放在数据根里（<数据根>\ComicMrTrash），
+# 不在任何库根下；万一有人把整个数据目录加成库根，这里兜一道，
+# 避免回收站被当成漫画扫进书架。
 EXCLUDE_NAMES = {"ComicMrTrash"}
 
-# 自建回收站：内容放在**源文件所在磁盘的盘根** `<盘符>:\ComicMrTrash\<批次 id>\<原名>`
-# （同盘是重命名，秒完成、不额外占空间）；盘根写不了（C: 常需提权）才退回
-# `<DATA>\trash`。目录名与「保留天数」都在这里，改名 / 改期限只动这两处。
+# 自建回收站：内容放在**数据根**里 `<数据根>\ComicMrTrash\<批次 id>\<原名>`
+# （不再按源文件所在盘分开）。旧版本留在各盘根 `X:\ComicMrTrash` 的批次，
+# 启动时由 comicmr/trash.py 的 migrate() 搬进新位置。目录名与「保留天数」
+# 都在这里，改名 / 改期限只动这两处。
 TRASH_DIR_NAME = "ComicMrTrash"
 # 删除后在回收站里保留多少天，超过就在下次打开回收站 / 下次删除时**彻底删掉**
 # （App 内自动清理，不调用系统回收站）。0 表示不自动清理（慎用）。
-TRASH_KEEP_DAYS = 7
+# 3 天 = 72 小时（用户口径：最多留 3 天）。
+TRASH_KEEP_DAYS = 3
 
 # ---------------------------------------------------------------- 显示
 # 排序：natural = 自然排序（2 排在 10 前面）；lexical = 字典序
@@ -106,11 +140,12 @@ NAME_RULES = []
 # /api/jmcomic/refresh 就会重新导出。
 # 打包后的 exe 用 local\dist\cache；local\app\cache 是开发版留下的旧缓存（条数少、
 # 时间更早）。以 exe 实际写入的这份为准，否则覆盖不全。
-JMCOMIC_CACHE_DIR = ""
+# 换一台机器要改成你自己的缓存目录；路径不存在时只是导不出记录，不影响开库。
+JMCOMIC_CACHE_DIR = r"D:\Github\JMComic-Crawler-Python\local\dist\cache"
 
 # JMComic 规则的生效范围：只有这个目录（及它的子目录）里的条目才按七字段拼名。
 # 范围外的条目一律不套 JMComic 规则（哪怕缓存里有记录），只用默认预设。
-JMCOMIC_SCOPE_DIR = ""
+JMCOMIC_SCOPE_DIR = r"E:\ACGN资源\本子"
 
 # 该范围属于「本子」库：里面一本就是一件作品，不做「第 N 卷」编号，
 # 单本也只清连接符。范围外（如漫画单行本系列）才允许「第 N 卷」。
@@ -209,6 +244,6 @@ READER_BACKDROP_BLUR = True
 
 # ---------------------------------------------------------------- 服务
 HOST = "127.0.0.1"
-# 默认 5050；开发模式（Electron 开发壳）由外壳传 COMICMR_PORT=5051，
-# 这样改界面时能和已安装的打包版同时开着，不会抢端口、抢实例锁。
-PORT = int(os.environ.get("COMICMR_PORT") or 5050)
+# 默认 18050；避开代理软件常用的 5050/1080 等端口，也避开系统临时端口段。
+# 开发模式由外壳传 COMICMR_PORT=5051，这样改界面时能和打包版同时开着，不抢端口。
+PORT = int(os.environ.get("COMICMR_PORT") or 18050)

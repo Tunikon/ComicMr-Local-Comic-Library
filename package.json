@@ -9,8 +9,7 @@
   "scripts": {
     "start": "electron .",
     "pack:dir": "node electron/tools/stash-dist.js && electron-builder --win dir && node electron/tools/patch-icon.js",
-    "pack:portable": "node electron/tools/stash-dist.js && electron-builder --win portable && node electron/tools/patch-icon.js",
-    "pack:installer": "node electron/tools/stash-dist.js && electron-builder --win dir && node electron/tools/patch-icon.js && electron-builder --win nsis --prepackaged dist/win-unpacked"
+    "pack:portable": "node electron/tools/stash-dist.js && electron-builder --win portable && node electron/tools/patch-icon.js"
   },
   "devDependencies": {
     "electron": "^33.2.1",
@@ -100,24 +99,6 @@
         "dir"
       ],
       "signAndEditExecutable": false
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowElevation": true,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "ComicMr",
-      "installerIcon": "app_icon.ico",
-      "uninstallerIcon": "app_icon.ico",
-      "installerLanguages": [
-        "zh_CN"
-      ],
-      "include": "installer.nsh",
-      "artifactName": "ComicMr-Setup-${version}.${ext}",
-      "uninstallDisplayName": "ComicMr ${version}",
-      "runAfterFinish": true
     }
   }
 }

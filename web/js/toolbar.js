@@ -403,7 +403,16 @@
     $('#ct-filter').onclick = e => { e.stopPropagation(); openMenu('filter', $('#ct-filter')); };
     $('#ct-more').onclick   = e => { e.stopPropagation(); openMenu('more', $('#ct-more')); };
     document.addEventListener('click', e => {
-      if (state.menu && !e.target.closest('#ct-menu') && !e.target.closest('.ct-btn')) closeMenu();
+      if (!state.menu) return;
+      const btn = e.target.closest('.ct-btn');
+      // 排序 / 筛选 / 更多本身负责开合菜单；其它顶栏按钮（全屏、多选、移动等）
+      // 被点到时先把已经展开的下拉收掉，否则会一直挂在页面上。
+      if (btn) {
+        if (btn.id === 'ct-sort' || btn.id === 'ct-filter' || btn.id === 'ct-more') return;
+        closeMenu();
+        return;
+      }
+      if (!e.target.closest('#ct-menu')) closeMenu();
     });
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape' && state.menu) { closeMenu(); e.stopPropagation(); }

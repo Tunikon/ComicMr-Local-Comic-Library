@@ -7,10 +7,10 @@ const fs = require('fs');
 const http = require('http');
 const { spawn } = require('child_process');
 
-// 开发模式 = 直接跑 electron.exe（没打包）。打包版用 5050 + 正式 userData；
+// 打包版用 18050 + 正式 userData；避开代理软件常用的 5050/1080 等端口。
 // 开发模式用 5051 + 独立的 ComicMrDev userData，两边可以同时开着、互不干扰。
 const DEV = !app.isPackaged;
-const PORT = Number(process.env.COMICMR_PORT || (DEV ? 5051 : 5050));
+const PORT = Number(process.env.COMICMR_PORT || (DEV ? 5051 : 18050));
 const ORIGIN = 'http://127.0.0.1:' + PORT;
 
 if (DEV) {
@@ -85,7 +85,7 @@ function logLine(msg) {
 }
 
 // ---------------------------------------------------------------- 后端路径
-// 开发（npm start）：项目根就是当前工作目录
+// 开发（npm start）：项目根就是 D:\ComicMr
 // 打包后：resources/backend 下是 python/ comicmr/ web/ config.py start_server.py
 function backendRoot() {
   const devRoot = path.resolve(__dirname, '..');
@@ -502,8 +502,29 @@ function createWindow() {
 
   win.loadFile(path.join(__dirname, 'pages', 'loading.html'));
 
+  /* 鼠标侧键（后退 / 前进）在 Chromium 里走的是「浏览器历史」，而这个窗口的历史栈只有
+     「loading.html → index.html」两格：按一下后退就退回那张纯黑的开屏页 —— 用户看到的就是
+     「页面直接变黑」，再按前进才回到书架。两头都堵死：
+       · app-command 先拦掉侧键：后退改调页面自己的「返回上一级」（和 Esc / Backspace 同一套
+         语义），前进什么也不做；
+       · 每次文档加载完把历史栈清成只剩当前页，别的方式（键盘浏览器键 / 触摸板手势 /
+         页面里的 history.back()）也就退不回加载页了。 */
+  win.on('app-command', (e, cmd) => {
+    if (cmd !== 'browser-backward' && cmd !== 'browser-forward') return;
+    e.preventDefault();
+    if (cmd === 'browser-backward' && win && !win.isDestroyed()) {
+      win.webContents
+        .executeJavaScript('window.CM && CM.goUp ? (CM.goUp(), 1) : 0')
+        .catch(() => {});
+    }
+  });
+
   // 页面加载完就确认一次「桥有没有注进页面」，并记下全屏按钮的 CSS 坐标（排查点击落空用）
   win.webContents.on('did-finish-load', async () => {
+    // 历史栈只留当前页：侧键 / 手势都退不回开屏页（加载 loading.html 时清一次，
+    // 换到 index.html 后再清一次，之后 history.length 恒为 1）
+    try { win.webContents.navigationHistory.clear(); }
+    catch (err) { logLine('nav history clear failed ' + err); }
     try {
       const info = await win.webContents.executeJavaScript(`
         (function () {

@@ -45,7 +45,11 @@ def write_atomic(path, data):
 
 
 def natural_key(s):
-    return [int(t) if t.isdigit() else t.lower()
+    # 只认真正的十进制数字。`isdigit()` 会把上标 / 圈号（'⁹'、'²'、'①'）也算成数字，
+    # 但 `int()` 解析不了它们 —— 目录名里只要有一个这种字符，整次建树就会抛
+    # `ValueError: invalid literal for int()`，表现为「后端起不来、软件停在加载页」。
+    # `isdecimal()` 对这些字符返回 False，会乖乖按文本比较。
+    return [int(t) if t.isdecimal() else t.lower()
             for t in re.split(r"(\d+)", str(s))]
 
 

@@ -77,7 +77,9 @@
 
   let raf = 0;
   const later = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; sync(); }); };
-  document.addEventListener('scroll', sync, true);   // 内层容器滚动（scroll 不冒泡，用捕获）
+  document.addEventListener('scroll', later, true);   // 内层容器滚动（scroll 不冒泡，用捕获）
+  // 一次滚动会连发多个 scroll 事件，合并到下一帧算一次 —— 原来每次都同步读几何 + 写四条样式，
+  // 在两千多张卡的超长列表里会跟着滚轮事件一起挤主线程。
   window.addEventListener('resize', later);
   // 切页 / 换层 / 重渲染都不改滚动容器的尺寸，统一靠 DOM 变动再补一次同步
   const mo = new MutationObserver(later);
